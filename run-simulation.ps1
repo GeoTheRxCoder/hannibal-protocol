@@ -89,11 +89,15 @@ foreach ($c in $candidates) {
     $pre = @()
     if ($c.Count -gt 1) { $pre = $c[1..($c.Count - 1)] }
     try {
-        $v = & $exe.Source @pre -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>$null
+        # No quote characters in this probe: Windows PowerShell 5.1 does not escape embedded
+        # double quotes when it passes arguments to a native program.
+        $v = & $exe.Source @pre -c 'import sys; print(sys.version_info[0] * 100 + sys.version_info[1])' 2>$null
     } catch { continue }
     if ($LASTEXITCODE -ne 0 -or -not $v) { continue }   # e.g. the Microsoft Store stub
-    $parts = "$v".Trim().Split('.')
-    if ([int]$parts[0] -eq 3 -and [int]$parts[1] -ge 11) { $python = @($exe.Source) + $pre; Note "found Python $v ($($exe.Source) $($pre -join ' '))"; break }
+    $num = 0
+    if (-not [int]::TryParse("$v".Trim(), [ref]$num)) { continue }
+    $ver = '{0}.{1}' -f [math]::Floor($num / 100), ($num % 100)
+    if ($num -ge 311 -and $num -lt 400) { $python = @($exe.Source) + $pre; Note "found Python $ver ($($exe.Source) $($pre -join ' '))"; break }
 }
 if (-not $python) {
     Fail "Python 3.11+ not found. Install it with:  winget install Python.Python.3.12   (then open a new PowerShell window)"
