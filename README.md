@@ -22,7 +22,7 @@ Start here:
 - `docs/EVALUATION_V07.md` — what 0.7.0 built against SPEC-001 Gathering Results v1.1
 - `docs/DOCUMENT_REGISTER.md` — which SPEC-001 documents are in the repo, and which are missing
 - `docs/GATE_REGISTRY.md` — gates G0–G7 and metrics M001–M014 (generated from `evaluation/registry/`)
-- `docs/ADDENDA_INCORPORATION_V08.md` — Method Addenda build plan and the owner's review questions (proposed)
+- `docs/ADDENDA_INCORPORATION_V08.md` — Method Addenda build plan and the owner's answered review questions (slice A built)
 - `docs/RESEARCH_LANCE_2026.md` — research advice: CTI grounding, telemetry, lifecycle prediction
 - `docs/BETA_README.md` — install, drill, uninstall, expected behaviour
 - `docs/DESIGN_METAPHOR_MODEL.md` — Hannibal, Scipio, Fu Hao, Abu Yusuf Ya'qub al-Mansur, Hatshepsut
@@ -37,12 +37,12 @@ Start here:
 | `src/Hannibal.Contracts` | Shared records and interfaces | Yes |
 | `src/Hannibal.Overwatch` | Safe policy engine, K-Means scorer | Yes |
 | `src/Hannibal.Core` | Journal, ingestion, agents, ladder, decoys, broker, bundles, snapshot | Yes |
-| `src/Hannibal.Simulator` | Synthetic end-to-end drill; scenario harness (`scenarios`); decoy cleanup for uninstall | Yes |
+| `src/Hannibal.Simulator` | Synthetic end-to-end drill; scenario harness (`scenarios`, with `--ablate`); CSVSE rollback drill; decoy cleanup for uninstall | Yes |
 | `src/Hannibal.Windows` | Authenticode, file identity, ACL'd pipes, decoy deployment, service bodies | Type-checked |
 | `src/Hannibal.Windows.Etw` | ETW collectors (TraceEvent) | Written; validate on Windows |
 | `src/Hannibal.CoreService`, `src/Hannibal.ContainmentBroker` | Windows service hosts | Written; validate on Windows |
 | `src/Hannibal.Desktop` | WPF dashboard (brand guide v1.0) | Written; validate on Windows |
-| `db/` | SQLite migrations 001–003, broker schema, evaluation store `eval_001.sql` | Yes |
+| `db/` | SQLite migrations 001–003, broker schema, evaluation store `eval_001.sql` and `eval_002.sql` (releases, promotion gates, rollbacks) | Yes |
 | `ml/` | Trainer, evaluator, detector comparison, shadow gate | Yes |
 | `graph/` | Python time-respecting investigator | Yes |
 | `kg/` | ATT&CK knowledge-graph builder, rule map, CTI lifecycle view | Yes |
@@ -50,7 +50,7 @@ Start here:
 | `docs/images/` | Dashboard preview rendered from a drill snapshot | Yes |
 | `deploy/` | publish / install / uninstall (PowerShell) | Written; validate on Windows |
 | `scenarios/` | Declarative scenario corpus `corpus-sim-0.1` (benign, malicious, evidence-independence and telemetry negatives) | Yes |
-| `evaluation/` | SPEC-001 evaluation: schemas, metrics, gate drafts, evidence sealing, store, run orchestrator, registry | Yes |
+| `evaluation/` | SPEC-001 evaluation: schemas, metrics, gate drafts, evidence sealing, store, run orchestrator, registry, protected scope, CSVSE | Yes |
 | `console/` | Lab Console: local web UI and loopback-only server for runs, results, gates and lifecycle | Yes |
 | `docs/spec/` | SPEC-001 chapters, imported verbatim | — |
 | `tests/` | C# runners, Python tests, cross-language signature fixtures | Yes |

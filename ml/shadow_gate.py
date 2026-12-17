@@ -18,12 +18,29 @@ Inputs:
                                "false_alert_episodes_per_endpoint_week": 0.6,
                                "drift_out_of_support_fraction": 0.004,
                                "poisoning_review_passed": true}
+  --changes                 : what the candidate changes, comma-separated learnable kinds
+                              (model_weights, feature_set, candidate_algorithm,
+                              analytic_parameter). Required in effect: a candidate that
+                              declares nothing is rejected.
+  --changed-files           : optional file with one changed repository path per line
+                              (for example from `git diff --name-only`)
+
+Self-improvement boundary (Method Addenda item 2; evaluation/registry/protected_scope.json):
+the gate rejects, with reason PROTECTED_INVARIANT, any candidate that declares no change
+kind, an unknown kind or a protected kind, or that changes a protected file.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import pathlib
+import sys
+
+_ROOT = pathlib.Path(__file__).resolve().parents[1]
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+from evaluation.protected_scope import REASON as PROTECTED_INVARIANT  # noqa: E402
+from evaluation.protected_scope import check_changes  # noqa: E402
 
 GATES = {
     "min_shadow_days": 14,
@@ -36,8 +53,12 @@ GATES = {
 
 
 def decide(incumbent: dict, candidate: dict, shadow: dict, same_heldout: bool, gates: dict = GATES,
-           recall_difference: dict | None = None, data_sufficiency: dict | None = None) -> dict:
+           recall_difference: dict | None = None, data_sufficiency: dict | None = None,
+           changes: list[str] | None = None, changed_paths: list[str] | None = None) -> dict:
     reasons = []
+    boundary = check_changes(changes, changed_paths)
+    for v in boundary["violations"]:
+        reasons.append(f"{PROTECTED_INVARIANT}: {v['reason']}")
     if not same_heldout:
         reasons.append("Candidate and incumbent were not evaluated on the same held-out set")
     if not data_sufficiency:
@@ -70,6 +91,7 @@ def decide(incumbent: dict, candidate: dict, shadow: dict, same_heldout: bool, g
         "reasons": reasons,
         "average_precision_gain": gain,
         "recall_difference": recall_difference,
+        "boundary": boundary,
         "rule": "lower 95% CI of (candidate - incumbent) incident recall >= -0.02 on the same grouped holdout",
         "gates": gates,
         "note": "A proposal is not an activation. Signing and staged rollout happen in the release pipeline.",
@@ -83,13 +105,19 @@ def main() -> int:
     ap.add_argument("--candidate", required=True, help="detector name in the report, e.g. kmeans_k8")
     ap.add_argument("--shadow", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--changes", default="", help="comma-separated change kinds, e.g. model_weights,feature_set")
+    ap.add_argument("--changed-files", help="file listing changed repository paths, one per line")
     a = ap.parse_args()
+    changes = [c for c in a.changes.split(",") if c.strip()]
+    paths = (pathlib.Path(a.changed_files).read_text(encoding="utf-8").splitlines()
+             if a.changed_files else None)
     report = json.loads(pathlib.Path(a.report).read_text())
     d = report["detectors"]
     same = report.get("incumbent") == a.incumbent
     diff = report.get("paired_recall_difference", {}).get(a.candidate) if same else None
     result = decide(d[a.incumbent], d[a.candidate], json.loads(pathlib.Path(a.shadow).read_text()), True,
-                    recall_difference=diff, data_sufficiency=report.get("data_sufficiency"))
+                    recall_difference=diff, data_sufficiency=report.get("data_sufficiency"),
+                    changes=changes, changed_paths=paths)
     if not same:
         result["decision"] = "reject"
         result["reasons"].append(f"Report incumbent is {report.get('incumbent')!r}, not {a.incumbent!r}: "

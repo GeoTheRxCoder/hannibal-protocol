@@ -116,5 +116,6 @@ estimate.
    Record results with `python -m evaluation new-run <id> --evidence-class native_windows_vm`.
 4. Build the WFP/Security Audit collector so the denied-connections axis is watched.
 5. Grow the corpus with replayed, native telemetry before any precision or recall claim.
-6. Answer the Method Addenda review questions R1–R25
-   (`docs/ADDENDA_INCORPORATION_V08.md` §4) before the addenda go into test code.
+6. ~~Answer the Method Addenda review questions R1–R25.~~ Answered on
+   17 December 2026 (decisions v2); slice A is built. Next is slice B
+   (`docs/ADDENDA_INCORPORATION_V08.md` §3).

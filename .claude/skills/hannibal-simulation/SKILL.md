@@ -47,7 +47,7 @@ only on a Windows 11 client (`windows_11_client: true`).
 | Step | Command | Expect |
 | --- | --- | --- |
 | Python tests | `python -m pytest -q tests/python` | all pass |
-| Core tests | `dotnet run --project tests/Hannibal.Core.Tests -c Release` | `142 passed, 0 failed` (or more) |
+| Core tests | `dotnet run --project tests/Hannibal.Core.Tests -c Release` | `146 passed, 0 failed` (or more) |
 | Smoke tests | `dotnet run --project tests/Hannibal.SmokeTests -c Release` | `All safety policy smoke checks passed.` |
 | Drill | `dotnet run --project src/Hannibal.Simulator -c Release -- drill-out` | completes; audit chains intact. Writes `drill-out/` (git-ignored) |
 | Windows layer type-check | `dotnet build src/Hannibal.Windows -c Release` | succeeds on Linux too |
@@ -57,6 +57,9 @@ only on a Windows 11 client (`windows_11_client: true`).
 | Gate drafts | `python -m evaluation gate-draft <run> [--gate G2] [--bundle]` | drafts only |
 | Verify evidence | `python -m evaluation verify <run>` | `ok: true` unless files changed after sealing |
 | Registry document | `python -m evaluation registry-doc --check` | matches; else regenerate without `--check` |
+| CSVSE change validation | `python -m evaluation csvse check <run> [--out file.json]` | `no decision changed in 21 scenarios`; exit 1 lists every changed field |
+| CSVSE channel ablation | `python -m evaluation csvse ablate [--channels a,b] [--build]` | one line per channel; `runs/csvse/ablation/ablation_report.json` |
+| CSVSE rollback drill | `python -m evaluation csvse rollback-drill [--build]` | every check `PASS`; `runs/csvse/rollback-drill/` |
 | Lifecycle evaluation | `python -m kg.lifecycle evaluate --kg .cache/attack-kg.db` | hit@1/hit@3 against two baselines |
 | Console only | `python -m console.server --port 8765 --no-browser` | `Hannibal Lab Console on http://127.0.0.1:8765/` |
 
@@ -83,6 +86,16 @@ Baseline on corpus-sim-0.1:
 - All gate drafts BLOCKED.
 
 A change in any of these is a finding: explain it before you accept it.
+`python -m evaluation csvse check <run>` checks every scenario decision against
+`evaluation/registry/baselines/corpus-sim-0.1.json`. That file is in the
+protected scope: record a new baseline (`csvse baseline <run>`) only for an
+intended, explained decision change, and say so in the commit.
+
+Channel ablation on corpus-sim-0.1 (counts, not rates), over the 15 scenarios
+whose ground truth is malicious (the M, N and T families): removing
+`etw-kernel-file` drops detection from 14/15 to 1/15, and removing
+`file-hash-probe` loses SIM-M003. The other channels change no detection in
+this corpus, which leans heavily on decoy file access.
 
 ## 5. Check the Lab Console in a browser
 

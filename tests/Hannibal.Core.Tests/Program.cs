@@ -180,6 +180,30 @@ Section("Signed model loading (relay)");
     Expect(!m.Scorer.Score([1, 0, 0, 0, 0, 0, 0, 0], 0.5).IsScorable, "Low telemetry coverage makes a window unscorable, not benign");
 }
 
+Section("Rollback to a known-good model (CSVSE drill primitive)");
+{
+    var s = new TestSigner(); long now = 1_900_000_000_000L;
+    object Art(string id, double threshold) => new
+    {
+        feature_schema = "lineage-60s-v2", model_id = id, min_coverage = 0.9, is_candidate_only = false,
+        winsor_caps = Enumerable.Repeat(10.0, 8), mean = Enumerable.Repeat(0.5, 8), scale = Enumerable.Repeat(1.0, 8),
+        centroids = new[] { Enumerable.Repeat(0.0, 8) }, thresholds = new[] { threshold }
+    };
+    var good = TestSigner.Bundle("model", "m", 3, now - 1, now + 9999, Art("km-good", 2.0));
+    var failedRelease = TestSigner.Bundle("model", "m", 4, now - 1, now + 9999, Art("km-failed", 0.5));
+    var reissued = TestSigner.Bundle("model", "m", 5, now, now + 9999, Art("km-good", 2.0));
+    var g = SignedBundleVerifier.Verify(good, s.Sign(good), s.Root(), "model", now, 2);
+    var r = SignedBundleVerifier.Verify(reissued, s.Sign(reissued), s.Root(), "model", now, 4);
+    Expect(g.Ok && r.Ok && r.Bundle!.Payload.GetRawText() == g.Bundle!.Payload.GetRawText(),
+        "Known-good model content re-issued as a higher version is accepted unchanged, without the failed release");
+    var (restored, rc) = SignedModelLoader.Load(reissued, s.Sign(reissued), s.Root(), now, 4);
+    Expect(restored is { ModelId: "km-good", ShadowOnly: false } && rc == "OK", "The re-issued known-good model loads");
+    Expect(SignedModelLoader.Load(good, s.Sign(good), s.Root(), now, 5).Code == "BUNDLE_ROLLBACK",
+        "After recovery the old known-good bundle cannot be replayed");
+    Expect(SignedModelLoader.Load(failedRelease, s.Sign(failedRelease), s.Root(), now, 5).Code == "BUNDLE_ROLLBACK",
+        "After recovery the failed release cannot be replayed");
+}
+
 Section("Broker IPC");
 {
     var key = RandomNumberGenerator.GetBytes(32);

@@ -100,6 +100,37 @@ it to stop.
 
 For example: `powershell -ExecutionPolicy Bypass -File .\run-simulation.ps1 -WithAttack`
 
+### Optional: CSVSE checks
+
+CSVSE (Continuous Security Validation and Simulation Engine) runs on every CI
+push. You can also run it after a run, from the same folder, with the private
+Python environment the launcher created:
+
+```powershell
+.\.venv\Scripts\python -m evaluation csvse check <run-id>
+```
+
+```powershell
+.\.venv\Scripts\python -m evaluation csvse ablate
+```
+
+```powershell
+.\.venv\Scripts\python -m evaluation csvse rollback-drill
+```
+
+- `check` compares every scenario decision of a run with the committed baseline
+  (`evaluation\registry\baselines\corpus-sim-0.1.json`) and fails on any change.
+  A note about a different corpus digest is normal on a Windows checkout
+  (line endings); the decisions are still compared one by one.
+- `ablate` re-runs the corpus with one capture channel removed at a time and
+  writes `runs\csvse\ablation\ablation_report.json`. The counts show which
+  scenarios depend on which channel. They are not detection rates.
+- `rollback-drill` replaces a failed model release with the previous known-good
+  one, without the failed one, and writes `runs\csvse\rollback-drill\`.
+
+All three are engineering simulation and change nothing on your PC. There is no
+console button for them (owner decision R19).
+
 ## 4. Use the Lab Console
 
 | View | What it shows |

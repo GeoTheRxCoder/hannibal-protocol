@@ -25,6 +25,12 @@ jobs:
       - run: python -m evaluation validate --corpus scenarios/corpus-sim-0.1
       - run: python -m evaluation run --no-suites --run-id ci-${{ github.run_id }}-${{ github.run_attempt }}
       - run: python -m evaluation verify ci-${{ github.run_id }}-${{ github.run_attempt }}
+      # CSVSE (Method Addenda item 22; owner decisions R18-R20): every push checks that no scenario
+      # decision changed against the committed baseline, then runs channel ablation and the
+      # rollback drill. Engineering simulation evidence only.
+      - run: python -m evaluation csvse check ci-${{ github.run_id }}-${{ github.run_attempt }} --out runs/csvse/change_validation.json
+      - run: python -m evaluation csvse ablate
+      - run: python -m evaluation csvse rollback-drill
       - uses: actions/upload-artifact@v4
         with: { name: drill-snapshot, path: drill-out/snapshot.json }
       - uses: actions/upload-artifact@v4
@@ -36,6 +42,11 @@ jobs:
             runs/ci-*/run_manifest.json
             runs/ci-*/status.json
             runs/ci-*/logs/
+            runs/csvse/change_validation.json
+            runs/csvse/ablation/ablation_report.json
+            runs/csvse/ablation/logs/
+            runs/csvse/rollback-drill/*.json
+            runs/csvse/rollback-drill/logs/
           if-no-files-found: warn
 
   windows:

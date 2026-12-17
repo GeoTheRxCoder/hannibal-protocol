@@ -1,0 +1,75 @@
+{
+  "registry": "Hannibal protected scope (self-improvement boundary) v1",
+  "version": 1,
+  "definition_source": "SPEC-001 Method Addenda item 2 (recursive self-improvement boundaries), approved by owner decision 1 (docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v1.md); scope as answered in review question R4 and repository review as answered in R5 (docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v2.md)",
+  "rule": "The learning system may improve model weights, features, candidate algorithms and analytic parameters, and only through governed promotion. It never alters its own trust anchors, signing roots, broker authorization rules, human-approval requirements, safety contracts, or gate definitions and thresholds. Changes to those need a separately governed architecture and security review by people.",
+  "enforcement": [
+    "Every promotion candidate declares the kinds of change it makes. The shadow-promotion gate (ml/shadow_gate.py) rejects a candidate that declares nothing, declares a kind not listed here, declares a protected kind, or changes a protected path. Reason code: PROTECTED_INVARIANT.",
+    ".github/CODEOWNERS names the product owner as reviewer of every protected path. GitHub enforces that only when branch protection on main has 'Require review from Code Owners' turned on, which is the owner's setting."
+  ],
+  "learnable_change_kinds": {
+    "model_weights": "Retrained or re-fitted parameters of a detector model.",
+    "feature_set": "Which features a model reads, or how they are computed.",
+    "candidate_algorithm": "A different detector or analytic algorithm proposed as a candidate.",
+    "analytic_parameter": "A tunable parameter of an analytic (window length, cluster count, smoothing) that is not a gate threshold or a broker limit."
+  },
+  "scopes": [
+    {
+      "scope_id": "trust_anchors",
+      "name": "Trust anchors and signing keys",
+      "protected_change_kinds": ["trust_root", "signing_key", "signature_threshold", "bundle_version_rule"],
+      "paths": [
+        "src/Hannibal.Core/Crypto/SignedBundle.cs",
+        "src/Hannibal.Core/Identity/IdentityKeys.cs",
+        "tools/bootstrap_beta_signing.py",
+        "tools/hannibal_sign.py",
+        "deploy/install.ps1",
+        "deploy/publish.ps1"
+      ]
+    },
+    {
+      "scope_id": "broker_authorization",
+      "name": "Containment Broker authorization rules: no effector, protected targets, ladder TTLs",
+      "protected_change_kinds": ["broker_rule", "effector", "protected_target", "ladder_ttl", "broker_rate_limit"],
+      "paths": [
+        "src/Hannibal.Core/Ribat/SimulationBroker.cs",
+        "src/Hannibal.Core/Ribat/ProtectedTargets.cs",
+        "src/Hannibal.Core/Ipc/BrokerProtocol.cs",
+        "src/Hannibal.Core/Maneuver/IsolationLadder.cs",
+        "src/Hannibal.ContainmentBroker/Program.cs"
+      ]
+    },
+    {
+      "scope_id": "human_approval",
+      "name": "Human-approval requirements: gate sign-off and promotion approval",
+      "protected_change_kinds": ["approval_requirement", "signoff_field", "promotion_approval"],
+      "paths": [
+        "evaluation/gates.py",
+        "evaluation/templates/",
+        "db/eval_001.sql",
+        "db/eval_002.sql",
+        "ml/shadow_gate.py",
+        ".github/CODEOWNERS"
+      ]
+    },
+    {
+      "scope_id": "safety_contracts",
+      "name": "Safety contracts",
+      "protected_change_kinds": ["safety_contract"],
+      "paths": [
+        "src/Hannibal.Overwatch/SafetyContracts.cs",
+        "src/Hannibal.Overwatch/SafeOverwatchPolicyEngine.cs",
+        "CLAUDE.md"
+      ]
+    },
+    {
+      "scope_id": "gate_definitions",
+      "name": "Gate definitions and thresholds",
+      "protected_change_kinds": ["gate_definition", "gate_threshold", "metric_definition", "protected_scope"],
+      "paths": [
+        "evaluation/registry/",
+        "evaluation/protected_scope.py"
+      ]
+    }
+  ]
+}

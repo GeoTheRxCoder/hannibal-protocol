@@ -30,11 +30,18 @@ if (args.Length == 2 && args[0] == "--remove-decoys")
     return 0;
 }
 
+if (args.Length == 2 && args[0] == "rollback-drill")
+{
+    // CSVSE rollback and recovery drill (engineering simulation evidence only).
+    //   rollback-drill <outDir>
+    return Hannibal.Simulator.RollbackDrill.Run(Path.GetFullPath(args[1]), Console.WriteLine);
+}
+
 if (args.Length >= 1 && args[0] == "scenarios")
 {
     // SPEC-001 Gathering Results v1.1 scenario harness (engineering simulation evidence only).
-    //   scenarios <corpusDir> <outDir> [--run-id ID] [--source-commit SHA] [--host-edition E] [--host-build B] [--replays N]
-    if (args.Length < 3) { Console.Error.WriteLine("usage: scenarios <corpusDir> <outDir> [--run-id ID] [--source-commit SHA] [--host-edition E] [--host-build B] [--replays N]"); return 2; }
+    //   scenarios <corpusDir> <outDir> [--run-id ID] [--source-commit SHA] [--host-edition E] [--host-build B] [--replays N] [--ablate CHANNEL]
+    if (args.Length < 3) { Console.Error.WriteLine("usage: scenarios <corpusDir> <outDir> [--run-id ID] [--source-commit SHA] [--host-edition E] [--host-build B] [--replays N] [--ablate CHANNEL]"); return 2; }
     string Opt(string name, string fallback)
     {
         int i = Array.IndexOf(args, name);
@@ -46,7 +53,20 @@ if (args.Length >= 1 && args[0] == "scenarios")
         SourceCommit: Opt("--source-commit", "unknown"),
         HostEdition: Opt("--host-edition", OperatingSystem.IsWindows() ? "Windows (edition not supplied)" : "none (non-Windows host)"),
         HostBuild: Opt("--host-build", System.Runtime.InteropServices.RuntimeInformation.OSDescription),
-        Replays: int.Parse(Opt("--replays", "2"), System.Globalization.CultureInfo.InvariantCulture));
+        Replays: int.Parse(Opt("--replays", "2"), System.Globalization.CultureInfo.InvariantCulture),
+        Ablate: Opt("--ablate", "") is { Length: > 0 } ch ? ch : null);
+    string[] knownChannels =
+    [
+        Hannibal.Contracts.CaptureChannels.EtwKernelProcess, Hannibal.Contracts.CaptureChannels.EtwKernelFile,
+        Hannibal.Contracts.CaptureChannels.EtwKernelNetwork, Hannibal.Contracts.CaptureChannels.EtwKernelRegistry,
+        Hannibal.Contracts.CaptureChannels.SecurityAudit, Hannibal.Contracts.CaptureChannels.Sysmon,
+        Hannibal.Contracts.CaptureChannels.WfpNetEvent, Hannibal.Contracts.CaptureChannels.HashProbe
+    ];
+    if (options.Ablate is not null && !knownChannels.Contains(options.Ablate))
+    {
+        Console.Error.WriteLine("unknown capture channel for --ablate: " + options.Ablate);
+        return 2;
+    }
     return Hannibal.Simulator.ScenarioHarness.Run(options, Console.WriteLine);
 }
 

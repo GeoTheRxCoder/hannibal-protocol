@@ -1,3 +1,44 @@
+# Unreleased: 0.8 work (Method Addenda, slice A)
+
+Still a simulation beta, still version 0.7.0-beta.1. Built against the owner's
+decisions v2 (`docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v2.md`), which
+accept every recommendation in review questions R1–R25. No effector, no native
+Windows claim, no new console action.
+
+## New
+- **Self-improvement boundary** (addenda item 2, R4, R5):
+  - `evaluation/registry/protected_scope.json` lists what the learning system may never change: trust anchors and signing keys, broker authorization rules, human-approval requirements, safety contracts, and gate definitions and thresholds.
+  - The shadow-promotion gate (`ml/shadow_gate.py`) now fails closed. A candidate must declare its change kinds (`--changes model_weights,...`). It is rejected with `PROTECTED_INVARIANT` if it declares nothing, an unknown kind or a protected kind, or changes a protected file (`--changed-files`).
+  - `.github/CODEOWNERS` names the owner for every protected path. A test keeps it in step with the manifest.
+- **Release and rollback records** (addenda item 1, R16): `db/eval_002.sql` adds detection releases, promotion gate results and rollback events to the evaluation store. The store enforces:
+  - Promotion one stage at a time, only after a PASS.
+  - A human approval, a named reviewer and native endpoint evidence for the pilot and production stages.
+  - A rollback restores the known-good artifact hash.
+  - Append-only records.
+- **CSVSE** (addenda item 22, R18–R20): `python -m evaluation csvse`.
+  - `check`: compares every scenario decision with a committed baseline (`evaluation/registry/baselines/`) and fails on any change.
+  - `ablate`: re-runs the corpus with one capture channel removed at a time (`HannibalSimulator scenarios ... --ablate CHANNEL`).
+  - `rollback-drill`: restores a known-good model release without the failed one (`HannibalSimulator rollback-drill`) and records it in a scratch store.
+
+  All three run on every CI push. There is no console action and no scheduled task.
+
+## Fixed
+- The evaluation store accepted a "signed" gate decision with no reviewer, no owner or no release scope. `eval_001.sql`'s checks use `length(x) > 0`, which SQL's three-valued logic passes when `x` is NULL. New triggers in `eval_002.sql` refuse it, in new and existing stores alike.
+
+## Found
+Channel ablation on corpus-sim-0.1 covers the 15 scenarios whose ground truth is malicious. Without `etw-kernel-file`, 1 of 15 is detected, against 14 of 15 with every channel. Without `file-hash-probe`, SIM-M003 is lost. No other channel changes a detection. The corpus leans heavily on decoy file access, and corpus 0.2 (R25) should widen it. These are counts on synthetic scenarios, not detection rates.
+
+## Verified in the build environment (Linux, .NET 10, Python 3.13)
+146 core checks, 11 policy smoke checks, 154 Python tests. A full evaluation run
+with CSVSE change validation (21 of 21 scenarios unchanged), channel ablation
+and the rollback drill (10 of 10 checks). Two separate harness runs gave
+identical decisions.
+
+## Not verified
+Nothing in this section has run on Windows 11. GitHub CI runs the CSVSE steps on Linux only.
+
+---
+
 # Hannibal Protocol 0.7.0-beta.1 — release notes (17 Dec 2026)
 
 **Evaluation increment, still a simulation beta.** Implements the tooling that

@@ -133,6 +133,13 @@ public sealed class Rig : IDisposable
 
     public void HeartbeatAll() { foreach (var c in Collectors.Values) Ingestor.Heartbeat(c.CollectorId, 0); }
 
+    /// <summary>Heartbeats every collector except the one on <paramref name="exceptChannel"/> (channel ablation).</summary>
+    public void HeartbeatAll(string? exceptChannel)
+    {
+        foreach (var (channel, c) in Collectors)
+            if (channel != exceptChannel) Ingestor.Heartbeat(c.CollectorId, 0);
+    }
+
     public static string Proc(int pid) => $"proc|boot-1|{pid}|{133_000_000_000_000_000L + pid}|vol1-{pid:x8}";
 
     public IngestResult StartProcess(int pid, int parentPid, string image, string signer, string? sha = null) =>

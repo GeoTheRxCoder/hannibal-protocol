@@ -25,7 +25,10 @@ changed after looking at holdout results (Gathering Results v1.1 §15).
 | Gathering Results templates | v1.1 | `evaluation/templates/` | Proposed with v1.1 | Imported unchanged: metric catalog, scenario results CSV, run manifest, gate decision record |
 | Method Addenda, design decision record | Undated record, supplied 17 Dec 2026 | `docs/spec/source/SPEC-001_METHOD_ADDENDA.md` | Design reference. All items approved or included by the owner (next row) | Supplied by the product owner as a Word file and converted to Markdown. Not a versioned chapter. Authorises no effector in the simulation beta. Does not define G0–G7, H01–H20 or gate outcome terms |
 | Method Addenda, owner decisions | v1, 17 Dec 2026 | `docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v1.md` | Approved by the owner (stated in a session; not signed) | Decides the three open items (recursive self-improvement boundaries: build; CSVSE: adopt; TACRE and APIRCE: approved) and includes the items stated as adopted. Design direction only: changes no code, gate or threshold, and authorises no effector |
-| Method Addenda, incorporation plan and review questions | 0.8 draft | `docs/ADDENDA_INCORPORATION_V08.md` | Proposed | Maps all 22 items onto the code, proposes a simulation build order, and asks review questions R1–R25. No code until the owner answers them |
+| Method Addenda, owner decisions | v2, 17 Dec 2026 | `docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v2.md` | Approved by the owner (stated in a session; not signed) | Answers R1–R25 by accepting every recommendation. Adds to v1, supersedes nothing. Still owed: C0–C4 and T0–T3 definitions (R7), root-key holders (R13), priority reserve values (R17) |
+| Method Addenda, incorporation plan and review questions | 0.8 draft | `docs/ADDENDA_INCORPORATION_V08.md` | Answered (decisions v2). Slice A built | Maps all 22 items onto the code, sets the simulation build order in slices A–E, and records review questions R1–R25 |
+| Protected scope (self-improvement boundary) | 1 | `evaluation/registry/protected_scope.json`, `.github/CODEOWNERS` | In force for the simulation beta | Method Addenda item 2, scope from R4 and R5. Rendered in `docs/GATE_REGISTRY.md`. The shadow-promotion gate rejects a protected change with `PROTECTED_INVARIANT`. Code-owner review is required only once the owner turns on that branch-protection setting |
+| CSVSE change-validation baseline | corpus-sim-0.1 | `evaluation/registry/baselines/corpus-sim-0.1.json` | In force for the simulation beta | Expected decisions per scenario, without timing values. In the protected scope: replaced only for an intended, explained decision change |
 | Evaluation increment (this build) | v0.7 | `docs/EVALUATION_V07.md` | Simulation beta | What 0.7.0 built against Gathering Results v1.1, decisions and gaps |
 | Gate and metric registry | 1 | `evaluation/registry/`, `docs/GATE_REGISTRY.md` (generated) | Draft | Machine-readable G0–G7, CR track, M001–M014, H01–H20 slots |
 | Design metaphor model | 0.6.0-beta.1 | `docs/DESIGN_METAPHOR_MODEL.md` | Design reference | |
@@ -67,20 +70,25 @@ template terms.
 ## Open questions for the product owner
 
 1. **Which documents define G0–G5 and H01–H20.** See *Missing inputs* above.
-2. **Method Addenda review questions R1–R25.** Answers are needed before the
-   addenda go into test code. They are in `docs/ADDENDA_INCORPORATION_V08.md` §4.
-   They include what APIRCE may do in a simulation beta, the definitions the
-   addenda leave out (C0–C4, T0–T3 and several named components), and the scope of
-   CSVSE and TACRE.
+2. **Definitions owed after decisions v2.** Short definitions of data classes
+   C0–C4 and trust levels T0–T3 (R7); the holders of the three root keys, before
+   any enforcing build (R13); the Critical-event reserve values, when you choose to
+   set them (R17). Code that needs them waits.
+3. **Branch protection for code owners.** `.github/CODEOWNERS` names you for every
+   protected file. GitHub requires that review only once branch protection on
+   `main` has "Require review from Code Owners" turned on. That is your setting.
 
-Decided on 17 December 2026 (`docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v1.md`):
-the recursive self-improvement boundaries (build), CSVSE (adopt), and TACRE and
-APIRCE (approved).
+Decided on 17 December 2026:
+- `docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v1.md`: the recursive
+  self-improvement boundaries (build), CSVSE (adopt), and TACRE and APIRCE
+  (approved).
+- `docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v2.md`: review questions
+  R1–R25, every recommendation accepted.
 
 ## External references (not stored here)
 
 | Reference | Use |
 | --- | --- |
-| Y.-D. Lin et al., "LLM-Driven Alert Correlation and Lifecycle Prediction With Threat Intelligence for Attack Forensics" (LANCE), *IEEE Trans. Machine Learning in Communications and Networking*, 2026, DOI 10.1109/TMLCN.2026.3736372 Research advice; see `docs/RESEARCH_LANCE_2026.md`. Open access, CC BY 4.0 |
+| Y.-D. Lin et al., "LLM-Driven Alert Correlation and Lifecycle Prediction With Threat Intelligence for Attack Forensics" (LANCE), *IEEE Trans. Machine Learning in Communications and Networking*, 2026, DOI 10.1109/TMLCN.2026.3736372 | Research advice; see `docs/RESEARCH_LANCE_2026.md`. Open access, CC BY 4.0 |
 | MITRE ATT&CK Enterprise (STIX 2.1), downloaded at run time to `.cache/` | Local knowledge graph and lifecycle hypotheses. Not committed; MITRE ATT&CK Terms of Use apply |
 | NIST, AMTSO and FIPS references | Listed in Gathering Results v1.1 §14 |

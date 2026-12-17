@@ -22,9 +22,12 @@ using Hannibal.Fixtures;
 
 namespace Hannibal.Simulator;
 
+/// <param name="Ablate">CSVSE channel ablation: when set, the harness drops every observation and
+/// heartbeat of that capture channel, as if its collector were missing. Ablation runs are for
+/// measuring how much each channel contributes; they are never an evaluation run.</param>
 public sealed record ScenarioOptions(
     string CorpusDir, string OutDir, string RunId, string SourceCommit,
-    string HostEdition, string HostBuild, int Replays);
+    string HostEdition, string HostBuild, int Replays, string? Ablate = null);
 
 public static class ScenarioHarness
 {
@@ -74,6 +77,7 @@ public static class ScenarioHarness
         long startMs = started.ToUnixTimeMilliseconds() / 1000 * 1000;
 
         say($"HANNIBAL PROTOCOL / SCENARIO HARNESS / {corpusId} / engineering simulation - no system changes");
+        if (o.Ablate is not null) say($"CSVSE channel ablation: every observation and heartbeat on {o.Ablate} is dropped");
         var rows = new List<string[]>();
         var checks = new JsonArray();
         JsonObject? showcase = null;
@@ -85,7 +89,7 @@ public static class ScenarioHarness
             string id = (string)def["scenario_id"]!;
             var runs = new List<Execution>();
             for (int replay = 0; replay < Math.Max(1, o.Replays); replay++)
-                runs.Add(Execute(def, startMs, Path.Combine(work, $"{id}-{replay}")));
+                runs.Add(Execute(def, startMs, Path.Combine(work, $"{id}-{replay}"), o.Ablate));
             var first = runs[0];
             bool replayConsistent = runs.All(r => r.Signature == first.Signature);
             first.Evidence["replay"] = new JsonObject
@@ -120,6 +124,7 @@ public static class ScenarioHarness
             ["run_id"] = o.RunId,
             ["corpus_id"] = corpusId,
             ["evidence_class"] = EvidenceClass,
+            ["ablated_channel"] = o.Ablate,
             ["scenarios"] = checks
         }.ToJsonString(Pretty));
         if (showcase is not null)
@@ -158,6 +163,7 @@ public static class ScenarioHarness
             ["build_components"] = components,
             ["replays"] = Math.Max(1, o.Replays),
             ["clock"] = "synthetic; starts at the run start time and is advanced by scenario steps",
+            ["ablated_channel"] = o.Ablate,
             ["limits"] = "Synthetic in-process scenarios through the real Core, policy and simulation broker. " +
                          "Engineering evidence only: not native Windows validation, not a measurement of real-world " +
                          "protection, and never prevention (no effector)."
@@ -218,7 +224,7 @@ public static class ScenarioHarness
     private sealed record LedgerEntry(string HarnessId, int Step, string Op, string Channel, string Kind, bool Legitimate,
         bool ExpectAccept, bool Accepted, string Code, long EventSeq);
 
-    private static Execution Execute(JsonObject def, long startMs, string dir)
+    private static Execution Execute(JsonObject def, long startMs, string dir, string? ablate = null)
     {
         string id = (string)def["scenario_id"]!;
         bool calibrated = def["policy"]?["calibration_attested"]?.GetValue<bool>() ?? false;
@@ -268,6 +274,7 @@ public static class ScenarioHarness
                 }
                 case "process":
                 {
+                    if (ablate == CaptureChannels.EtwKernelProcess) break;
                     Mark();
                     var r = rig.StartProcess((int)st["pid"]!, (int?)st["parent"] ?? 0, (string)st["image"]!, (string)st["signer"]!);
                     Record(step, op, CaptureChannels.EtwKernelProcess, ObservationKinds.ProcessStart, true, true, r);
@@ -275,8 +282,9 @@ public static class ScenarioHarness
                 }
                 case "emit":
                 {
-                    Mark();
                     string channel = (string)st["channel"]!, kind = (string)st["kind"]!;
+                    if (channel == ablate) break;
+                    Mark();
                     long at = rig.Clock.Now + ((long?)st["at_offset_ms"] ?? 0);
                     last = rig.Collectors[channel].Make(kind, Resolve((string)st["subject"]!), at, Fields(st["fields"]));
                     Record(step, op, channel, kind, true, st["expect_accept"]?.GetValue<bool>() ?? true, rig.Ingestor.Ingest(last));
@@ -284,8 +292,9 @@ public static class ScenarioHarness
                 }
                 case "emit_forged":
                 {
-                    Mark();
                     string channel = (string)st["channel"]!, kind = (string)st["kind"]!, forgery = (string)st["forgery"]!;
+                    if (channel == ablate) break;
+                    Mark();
                     string subject = Resolve((string)st["subject"]!);
                     var fields = Fields(st["fields"]);
                     RawObservation obs = forgery switch
@@ -303,6 +312,7 @@ public static class ScenarioHarness
                 }
                 case "replay_last":
                 {
+                    if (ablate is not null && (last is null || last.CaptureChannel == ablate)) break;
                     Mark();
                     if (last is null) throw new InvalidDataException($"{id}: replay_last before any emit");
                     Record(step, op, last.CaptureChannel, last.Kind, false, false, rig.Ingestor.Ingest(last));
@@ -319,7 +329,7 @@ public static class ScenarioHarness
                     rig.Probe.Files[(string)st["path"]!] = new(Resolve((string)st["file_key"]!), Resolve((string)st["sha256"]!), false);
                     break;
                 case "advance": rig.Clock.Now += (long)st["ms"]!; break;
-                case "heartbeat": rig.HeartbeatAll(); break;
+                case "heartbeat": rig.HeartbeatAll(ablate); break;
                 case "pump":
                 case "tick":
                 {

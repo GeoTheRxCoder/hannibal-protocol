@@ -77,7 +77,8 @@ def test_shadow_gate_rejects_short_shadow_and_regressions():
     diff = {"point": 0.0, "ci95": [-0.015, 0.02]}
     enough = {"sufficient": True, "reasons": []}
     ok = lambda **kw: decide(inc, kw.pop("cand", good), kw.pop("shadow", shadow), kw.pop("same", True),
-                             recall_difference=kw.pop("diff", diff), data_sufficiency=kw.pop("data", enough))
+                             recall_difference=kw.pop("diff", diff), data_sufficiency=kw.pop("data", enough),
+                             changes=kw.pop("changes", ["model_weights"]))
     assert ok()["decision"] == "propose_for_review"
     assert ok(shadow=shadow | {"days": 5})["decision"] == "reject"
     assert ok(shadow=shadow | {"poisoning_review_passed": False})["decision"] == "reject"

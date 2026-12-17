@@ -34,7 +34,14 @@ specifications, decisions and results count only once they are committed here.
 7. **No language model with authority.** The lifecycle view and any future
    model output are labelled hypotheses with no policy, ladder or action input
    (v0.6 decision 9; `docs/RESEARCH_LANCE_2026.md` §4).
-8. **Public repository hygiene.** Never commit `runs/`, `evidence-store/`,
+8. **Protected scope.** `evaluation/registry/protected_scope.json` (Method Addenda
+   item 2) lists what the learning system may never change: trust anchors and
+   signing keys, broker authorization rules, human-approval requirements, safety
+   contracts, and gate definitions and thresholds. Promotion candidates declare
+   their change kinds, and the shadow gate fails closed with `PROTECTED_INVARIANT`.
+   Do not narrow the scope, add learnable kinds or weaken that check without the
+   owner's versioned decision. Protected files are listed in `.github/CODEOWNERS`.
+9. **Public repository hygiene.** Never commit `runs/`, `evidence-store/`,
    `.cache/` (ATT&CK data), `.venv/`, signing keys, personal details, private chat
    links or copyrighted papers. Cite papers by DOI.
 
@@ -62,7 +69,15 @@ dotnet build src/Hannibal.Windows -c Release        # type-checks the Windows la
 python -m evaluation run --no-suites                # corpus, metrics, gate drafts, sealed evidence
 python -m evaluation validate --corpus scenarios/corpus-sim-0.1
 python -m evaluation registry-doc --check
+python -m evaluation csvse check <run>              # every scenario decision vs the committed baseline
+python -m evaluation csvse ablate                   # one capture channel removed at a time
+python -m evaluation csvse rollback-drill           # known-good model restored without the failed one
 ```
+
+- CSVSE runs from the CLI and CI only (owner decisions R19, R20); never add a
+  console action or a scheduled task for it. A `csvse check` failure is a finding.
+  Record a new baseline (`csvse baseline <run>`) only for an intended, explained
+  decision change: the baseline is in the protected scope.
 
 - Build a project before using `--no-build`.
 - Windows PowerShell 5.1 does not escape embedded double quotes in native
@@ -82,7 +97,8 @@ python -m evaluation registry-doc --check
 | `src/Hannibal.Core` | Journal, trusted ingestion, seven agents, ladder, decoys, simulation broker, snapshot |
 | `src/Hannibal.Simulator` | Drill and the scenario harness (`scenarios <corpus> <out>`) |
 | `scenarios/` | Declarative scenario corpora |
-| `evaluation/` | SPEC-001 evaluation package (metrics, gates, evidence, store, orchestrator, registry) |
+| `evaluation/` | SPEC-001 evaluation package (metrics, gates, evidence, store, orchestrator, registry, protected scope, CSVSE) |
+| `db/` | Evaluation store schemas: `eval_001.sql` (runs, results, gates), `eval_002.sql` (releases, promotion gates, rollbacks) |
 | `console/` | Lab Console (stdlib server + vanilla web UI) |
 | `kg/` | ATT&CK knowledge graph and the CTI lifecycle view |
 | `ml/` | ModelLab: detector comparison and shadow-promotion gate |

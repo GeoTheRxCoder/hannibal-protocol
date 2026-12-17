@@ -8,6 +8,8 @@
   gate-draft print the gate drafts; --bundle copies a gate evidence bundle to the evidence store
   report     print the Markdown report
   validate   validate a run directory or a scenario corpus against the JSON Schemas
+  registry-doc  regenerate docs/GATE_REGISTRY.md from the JSON registry (--check in CI)
+  csvse      CSVSE: change validation against the baseline, channel ablation, rollback drill
 """
 from __future__ import annotations
 
@@ -224,6 +226,9 @@ def main(argv: list[str] | None = None) -> int:
     d = sub.add_parser("registry-doc", help="regenerate docs/GATE_REGISTRY.md from the JSON registry")
     d.add_argument("--check", action="store_true", help="fail if the committed document is out of date")
     d.set_defaults(fn=lambda a: __import__("evaluation.registry_doc", fromlist=["main"]).main(check=a.check))
+
+    from . import csvse
+    csvse.add_parser(sub)
 
     a = p.parse_args(argv)
     if a.cmd == "validate" and not (a.run or a.corpus):

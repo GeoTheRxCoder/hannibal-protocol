@@ -2,11 +2,11 @@
 
 | | |
 | --- | --- |
-| Status | **Proposed.** Not approved. No code has been written against it |
+| Status | **Answered.** The owner accepted every recommendation in §4 (`docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v2.md`). Slice A is built; slices B–E are not |
 | Date | 17 December 2026 |
 | Basis | `docs/spec/source/SPEC-001_METHOD_ADDENDA.md` and the owner's decisions in `docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v1.md` |
 | Research inputs | `docs/RESEARCH_LANCE_2026.md` (version 2, full paper) and `docs/RESEARCH_ADAPTIVE_SECURITY_2026.md` |
-| Next step | The owner answers R1–R25 (§4). The answers are recorded as owner decisions version 2, and code then follows slice by slice (§3) |
+| Next step | Slice B (§3). Owner inputs still owed: R7 definitions, R13 key holders, R17 reserve values |
 
 The owner approved or included all 22 items of the SPEC-001 Method Addenda and asked for
 review questions before any of them goes into test code. This document maps each item
@@ -259,13 +259,19 @@ Each item lists:
 Each slice is its own commits with tests, provisional registry entries and green CI. No
 slice makes a native Windows claim.
 
-| Slice | Items | Why this order |
-| --- | --- | --- |
-| A. Guard rails and validation | 2 boundaries, 22 CSVSE, 1 release and rollback records | Puts the protections and the validation loop in place before anything learns or changes |
-| B. Event fabric | 7 envelope, 3 priority, 4 agent queues, 8 multi-device ordering; first corpus-0.2 families | Later engines need the new fields and more than one device |
-| C. Temporal analysis | 15 TECE, 16 TACRE | Needs slice B's causal fields and devices |
-| D. Posture and coverage | 19 UESPAE, 20 PDDCE, 21 CDCG-AE, 17–18 APIRCE (simulated) | Reads the outputs of A–C |
-| E. Trust and witnesses | 5, 6, 9, 10, 11, 12; 13–14 only if R15 says "build now" | Mostly library work. Its hardware parts wait for native Windows 11 |
+| Slice | Items | Why this order | Status |
+| --- | --- | --- | --- |
+| A. Guard rails and validation | 2 boundaries, 22 CSVSE, 1 release and rollback records | Puts the protections and the validation loop in place before anything learns or changes | **Built** (see below) |
+| B. Event fabric | 7 envelope, 3 priority, 4 agent queues, 8 multi-device ordering; first corpus-0.2 families | Later engines need the new fields and more than one device | Next |
+| C. Temporal analysis | 15 TECE, 16 TACRE | Needs slice B's causal fields and devices | Not started |
+| D. Posture and coverage | 19 UESPAE, 20 PDDCE, 21 CDCG-AE, 17–18 APIRCE (simulated) | Reads the outputs of A–C | Not started |
+| E. Trust and witnesses | 5, 6, 9, 10, 11, 12; 13–14 deferred (R15) | Mostly library work. Its hardware parts wait for native Windows 11 | Not started |
+
+**Slice A as built** (engineering simulation evidence only):
+- Item 2: `evaluation/registry/protected_scope.json`, `evaluation/protected_scope.py`, the fail-closed check in `ml/shadow_gate.py` (`PROTECTED_INVARIANT`) and `.github/CODEOWNERS`.
+- Item 1: `db/eval_002.sql` and the release, gate-result, promotion and rollback functions in `evaluation/store.py`.
+- Item 22: `evaluation/csvse.py` (`python -m evaluation csvse check | ablate | rollback-drill | baseline`), the harness option `--ablate`, the simulator command `rollback-drill` and the baseline `evaluation/registry/baselines/corpus-sim-0.1.json`. All run in CI.
+- Not in slice A: agent-coordination scenarios (R18) need slice B's agent queues and come with corpus 0.2.
 
 **Proposed `corpus-sim-0.2` families (R25):**
 - Multi-stage chains.
@@ -283,6 +289,10 @@ slice makes a native Windows claim.
 
 Answer in a reply or by editing this file. A blank answer means the recommendation
 stands. The answers become owner decisions version 2 in a new file.
+
+**Answered on 17 December 2026.** The owner replied "Accept recommendations", so every
+recommendation below stands. The answers are recorded in
+`docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v2.md`.
 
 ### Scope and safety
 

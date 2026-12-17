@@ -392,7 +392,7 @@ def false_alert_rate(episodes: int, endpoint_weeks: float, target: float = 1.0) 
 
 def _registry_digest() -> dict:
     out = {}
-    for name in ("metrics.json", "gates.json"):
+    for name in ("metrics.json", "gates.json", "protected_scope.json"):
         p = REGISTRY_DIR / name
         data = json.loads(p.read_text(encoding="utf-8"))
         out[name] = {"registry": data.get("registry"), "sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
