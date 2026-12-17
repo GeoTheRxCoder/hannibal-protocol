@@ -1,35 +1,116 @@
 # Research note: LANCE and what it means for Hannibal Protocol
 
+**Version 2, 17 December 2026.** Based on the full paper (22 pages). Version 1 was based
+on the abstract only. Sections 3 and 4 are unchanged from version 1.
+
 **Paper:** Y.-D. Lin et al., "LLM-Driven Alert Correlation and Lifecycle Prediction
 With Threat Intelligence for Attack Forensics," *IEEE Transactions on Machine
-Learning in Communications and Networking*, 2026. DOI 10.1109/TMLCN.2026.3736372.
+Learning in Communications and Networking*, vol. 4, 2026. DOI 10.1109/TMLCN.2026.3736372.
 
-**Basis of this note:** only the first page (title block and abstract) was available.
-The full paper is not stored here (copyright). Everything below is advice drawn
-from the abstract; nothing is a claim about the paper's methods beyond what the
-abstract says. Revisit this note if the full text becomes available.
+**Licence:** open access under Creative Commons Attribution 4.0 (CC BY 4.0). The PDF is
+not stored here; cite it by DOI. The authors' code is public and linked from the paper.
+Hannibal does not use it.
 
-## 1. What the paper reports (abstract)
+## 1. What the paper did and found
 
-- LANCE (Lifecycle Analysis with Neural Correlation Engine) uses a large language
-  model to merge alerts from different sources (firewalls, intrusion detection and
-  others) into time-ordered sequences. It then predicts the MITRE ATT&CK lifecycle
-  and the techniques likely to come next.
-- **Cyber threat intelligence (CTI) provides the grounding.** Without CTI the best
-  accuracy reported is **27.82%**. With CTI it is **64.76%**.
-- **Telemetry breadth matters.** All sources together give the best accuracy.
-  Removing even one, such as **firewall logs**, lowers accuracy by **nearly 30%**.
-- The backbone is a Gemma 3 4B model with low-rank adaptation, chosen for
-  real-time cost.
+**Task.** LANCE (Lifecycle Analysis with Neural Correlation Engine) does two things:
+- **Alert correlation.** It maps a time window of alerts from four sensors to the most
+  likely MITRE ATT&CK technique and lifecycle. The sensors are a firewall, an intrusion
+  detection system (IDS), network detection and response (NDR), and endpoint detection
+  and response (EDR).
+- **Partial lifecycle prediction.** From the techniques seen so far, it predicts the next
+  technique, or "none" when the lifecycle has ended.
 
-## 2. Advice for Hannibal Protocol
+**Method.**
+- Two small LoRA adapters sit on a frozen language model. The backbones tried were
+  Gemma 3-4B, Llama 3-8B and a security-tuned 8B model, all run locally in 4-bit form.
+- Prompts were chosen by a grid search over six role statements and six output rules,
+  scored by negative log-likelihood.
+- **Supervision is curated CTI:** 600 ATT&CK technique sequences extracted from threat
+  reports.
 
-| Finding | What it supports | What it does not change |
+**Data.**
+- The 600 lifecycles were replayed with a public attack-emulation framework in a
+  snapshotted virtual-machine lab (Windows Server 2008 R2 targets).
+- The lab's own security tools logged the replays in their native formats.
+- **Normalisation.** Sensor fields were mapped to a shared schema: timestamp, sensor,
+  abstracted entities and a summary. Repeated alerts were merged.
+- **Anonymisation.** IP addresses were replaced by aliases and absolute times by relative
+  offsets. This roughly halved the token count.
+- **Labels.** A window stays labelled `T0000: Nothing` until its evidence unambiguously
+  matches a technique. The label then freezes.
+- **Imbalance.**
+  - About 6% of the 58,157 windows held a technique.
+  - Training duplicated positive windows to about 1:7.
+  - **Testing used the untouched chronology:** 20,054 windows with 1,240 techniques,
+    about 1:15.
+- **Split by lifecycle.** 450 lifecycles for training and 150 for testing, so most test
+  orderings were unseen.
+
+**Metrics.**
+- Correlation: for each test lifecycle, the fraction of its techniques recovered,
+  averaged over lifecycles.
+- Prediction: exact match of the next technique.
+
+**Results** (as reported; synthetic replay data, technique level):
+
+| Finding | Numbers |
+| --- | --- |
+| Without CTI, correlation fails | Longest-common-subsequence (LCS) matching against reference lifecycles: 27.82%. Language models without CTI supervision: 0%. They echo an input technique and add no order |
+| With CTI supervision | Gemma 3-4B 64.76%, security-tuned 8B 64.19%, Llama 3-8B 61.37%. A two-stage Bi-LSTM baseline reaches 48.55% |
+| Sensor coverage dominates model choice | Removing any one sensor drops correlation by 15–30 points. Llama 3-8B depends most on firewall data |
+| Short vs long lifecycles | About 72–77% when the lifecycle fits one window; about 57–60% for longer ones |
+| Top-3 candidates | Correlation rises from 64.76% to 80.24% (Gemma) at about 2 s. Top-5 adds about 3–4 points at about 4 s. Prediction rises from about 64–65% to 75–77% at top-3, under 2 s |
+| Decoding | Beam width 3 is enough. Wider beams mostly add latency. A repetition penalty near 1.0 is best |
+| Reported failure case | The first step of a chain (WMI execution) sat inside a window that looked like benign UDP beaconing. The model answered "nothing" |
+
+**The authors' stated limits:**
+- Replay-based, synthetic data with possible dataset bias.
+- One lifecycle per window and one next step per prefix.
+- Lifecycles modelled as sequences, not graphs, so forks, merges and parallel paths are
+  missed.
+- Reproducibility across organisations is unknown.
+- Possible overlap between the backbones' pretraining and public emulation material.
+
+**The authors' future work** includes mapping predicted techniques to remediation
+actions, such as micro-segmentation, privilege revocation and indicator blocking, run
+"either manually or automatically". Hannibal does not follow this (§2).
+
+**These numbers are not comparable with Hannibal's.** LANCE predicts techniques from
+replayed telemetry. Hannibal's lifecycle view (§3) predicts tactics from ATT&CK group
+profiles. Different task, data and level.
+
+## 2. What Hannibal takes from it
+
+Hannibal adopts only what fits the current build and its rules: deterministic code, no
+language model, no authority over actions. The items refer to
+`docs/ADDENDA_INCORPORATION_V08.md`.
+
+| Paper finding | Adopt in Hannibal | Where |
 | --- | --- | --- |
-| CTI grounding more than doubles accuracy | Keep building on the local ATT&CK knowledge graph (`kg/`). Every explanation and hypothesis stays tied to evidence roots and ATT&CK references | 64.76% means about one prediction in three is wrong. That is fine for an analyst's hint and unacceptable as a basis for action |
-| Losing one telemetry source costs about 30% | **The `os-denied-connections` axis (Windows Filtering Platform / Security Audit) is the top G1 telemetry priority.** It reports *unwatched* today. A missing source must show as *degraded*, never a clean state (M012) | Telemetry completeness (M002) is a gate input in its own right, not just a model feature |
-| Time-ordered narratives help | Incident timelines ordered by first observation, shown in the Lab Console | |
-| An LLM does the correlating | Nothing yet. A local model stays deferred (Method Part 3 v0.6, decision 9) | No model gets decision, policy or action authority, in line with the CISA et al. (Dec 2025) guidance cited in v0.6 |
+| Losing one telemetry source costs 15–30 points | **Channel-ablation runs**: re-run the corpus with one capture channel removed and report the change in detection and chain recovery. The `os-denied-connections` axis (WFP / Security Audit), the closest endpoint counterpart of firewall data, stays the top telemetry priority. A missing channel must show as degraded, never a clean state (M012) | CSVSE, item 22; R18 |
+| Three candidates capture most of the attainable accuracy | TACRE shows its top 3 next-stage hypotheses, as the lifecycle view already does | TACRE, item 16; R23 |
+| A "nothing" label until the evidence is unambiguous | TECE and TACRE stay `INSUFFICIENT_EVIDENCE` until a stage is unambiguous | Items 15–16 |
+| Failure case: an attack step hidden in benign beaconing | A corpus-0.2 scenario with an attack step embedded in benign periodic traffic | R25 |
+| Test on the untouched chronology; rebalance only for training | Never rebalance a test corpus. Report class balance beside every result | §1 ground rules |
+| Per-chain recovery ratio and exact next step, with an LCS baseline and a short vs long split | TACRE evaluation: technique-recovery ratio per chain, next-stage hit@1 and hit@3 with Wilson intervals, LCS and matrix-order baselines, short and long chains reported separately | Item 16; R24 |
+| Sequences miss forks and parallel paths; one lifecycle per window | TACRE chains are graphs. Corpus 0.2 includes two interleaved chains | Item 16; R25 |
+| Split by lifecycle so most test orderings are unseen | Hold out by chain identity, as the lifecycle evaluation holds out by ATT&CK group | Item 16 |
+| Each technique is tied to concrete telemetry: a forensic case bundle | A TACRE case bundle ties every stage to its evidence roots, inside the sealed run evidence | Item 16 |
+| IP aliases and relative timestamps | Any exported case bundle or extract uses aliases and relative times. Raw evidence stays local | Item 16 |
+| Replayed CTI lifecycles give sequenced ground truth | A possible route to the sequenced data §3 says is missing, but only in an isolated, snapshotted Windows 11 VM under Gathering Results v1.1 §3.4 | R22 |
+| Local, open-weight models because telemetry cannot leave the site | Consistent with local-first. No cloud inference | §4 |
+
+**Not adopted:**
+- **Language-model inference** for correlation or prediction. A local model stays
+  deferred (Method Part 3 v0.6, decision 9), under the conditions in §4. The paper itself
+  shows models fail without CTI grounding and broad telemetry.
+- **Automatic remediation from predictions** (the paper's future work). It conflicts with
+  `CLAUDE.md` rule 1 and with TACRE's own text: "not authorization for counteraction".
+- **IDS and NDR sensors.** They are network-side tools, outside a local endpoint product's
+  scope today.
+- **The paper's accuracy figures as targets.** Different task and data. Hannibal sets no
+  TACRE target until it has sequenced data (R24).
 
 ## 3. What 0.7.0 adopted: a deterministic CTI lifecycle view (no LLM)
 

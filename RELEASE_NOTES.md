@@ -7,7 +7,8 @@ device. Nothing here is native Windows validation or a protection claim.
 
 ## New
 - SPEC-001 Gathering Results v1.1 and its templates in the repository, with a document register (`docs/DOCUMENT_REGISTER.md`).
-- SPEC-001 Method Addenda, the owner's design decision record, converted to Markdown (`docs/spec/source/SPEC-001_METHOD_ADDENDA.md`). Design reference only: it changes no code, gate or threshold, and three of its decisions are still open.
+- SPEC-001 Method Addenda, the owner's design decision record, converted to Markdown (`docs/spec/source/SPEC-001_METHOD_ADDENDA.md`). Design reference only: it changes no code, gate or threshold.
+- Owner decisions on the Method Addenda (`docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v1.md`): all 22 items approved or included. A proposed incorporation plan with review questions R1–R25 (`docs/ADDENDA_INCORPORATION_V08.md`) comes before any code.
 - Gate outcome terms stated in the registry: `PASS` corresponds to v1.1 §8's `GO` and `BLOCKED` to `NO_GO`.
 - Scenario harness (`HannibalSimulator scenarios`) and a 21-scenario corpus: benign, malicious, evidence-independence negatives, telemetry negatives and an ambiguous case.
 - `evaluation/` package:
@@ -22,7 +23,7 @@ device. Nothing here is native Windows validation or a protection claim.
 - Deterministic CTI lifecycle view (`kg/lifecycle.py`). It reads the tactic order from the ATT&CK v20 matrix (Stealth, Defense Impairment) and is evaluated against held-out groups and baselines. Hypothesis only.
 - **Lab Console** (`console/`): local web UI for runs, results, gates, telemetry, lifecycle and run history. Loopback only, token-protected, one fixed action.
 - One-command launchers: `run-simulation.ps1` (Windows) and `run-simulation.sh`.
-- Research note on LANCE (IEEE TMLCN 2026): `docs/RESEARCH_LANCE_2026.md`.
+- Research note on LANCE (IEEE TMLCN 2026), version 2 from the full paper: `docs/RESEARCH_LANCE_2026.md`. Research note on Adaptive Security's human-layer simulation: `docs/RESEARCH_ADAPTIVE_SECURITY_2026.md`.
 - `CLAUDE.md` and the `hannibal-simulation` Claude Code skill: standing rules and run steps for future sessions.
 
 ## Changed
@@ -30,7 +31,7 @@ device. Nothing here is native Windows validation or a protection claim.
 - Beta test plan: the 14-day soak is replaced by the v1.1 split, a 7-day G6 monitoring soak and a 14-day G7 containment pilot.
 
 ## Verified in the build environment (Linux, .NET 10.0.116, Python 3.13)
-142 core checks, 11 policy smoke checks, 133 Python tests, synthetic drill,
+142 core checks, 11 policy smoke checks, 134 Python tests, synthetic drill,
 21-scenario corpus (all expectations met, 21/21 deterministic replays). Both
 launchers ran end to end, the PowerShell one under PowerShell 7.6.
 

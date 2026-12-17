@@ -22,6 +22,7 @@ Start here:
 - `docs/EVALUATION_V07.md` — what 0.7.0 built against SPEC-001 Gathering Results v1.1
 - `docs/DOCUMENT_REGISTER.md` — which SPEC-001 documents are in the repo, and which are missing
 - `docs/GATE_REGISTRY.md` — gates G0–G7 and metrics M001–M014 (generated from `evaluation/registry/`)
+- `docs/ADDENDA_INCORPORATION_V08.md` — Method Addenda build plan and the owner's review questions (proposed)
 - `docs/RESEARCH_LANCE_2026.md` — research advice: CTI grounding, telemetry, lifecycle prediction
 - `docs/BETA_README.md` — install, drill, uninstall, expected behaviour
 - `docs/DESIGN_METAPHOR_MODEL.md` — Hannibal, Scipio, Fu Hao, Abu Yusuf Ya'qub al-Mansur, Hatshepsut

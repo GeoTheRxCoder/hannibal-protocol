@@ -87,7 +87,7 @@ python -m evaluation registry-doc --check
 | `kg/` | ATT&CK knowledge graph and the CTI lifecycle view |
 | `ml/` | ModelLab: detector comparison and shadow-promotion gate |
 | `docs/spec/` | SPEC-001 chapters (verbatim) |
-| `docs/spec/source/` | Design records supplied by the product owner (Method Addenda). Design reference only; they authorise no effector |
+| `docs/spec/source/` | Design records supplied by the product owner (Method Addenda) and the owner's decision records. Design reference only; they authorise no effector |
 | `docs/DOCUMENT_REGISTER.md` | Which spec documents exist; open questions |
 
 ## Commit conventions

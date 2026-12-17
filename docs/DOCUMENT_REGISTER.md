@@ -23,11 +23,14 @@ changed after looking at holdout results (Gathering Results v1.1 §15).
 | Milestones | v1.0 | **No** | Referenced; not available | Defines gates G0–G7. The gate registry rebuilds them from v1.1 and marks them *provisional* |
 | Gathering Results | v1.1 | `docs/spec/SPEC-001_GATHERING_RESULTS_v1.1.md` | Proposed for approval | Imported verbatim. The evaluation baseline for 0.7.0 |
 | Gathering Results templates | v1.1 | `evaluation/templates/` | Proposed with v1.1 | Imported unchanged: metric catalog, scenario results CSV, run manifest, gate decision record |
-| Method Addenda, design decision record | Undated record, supplied 17 Dec 2026 | `docs/spec/source/SPEC-001_METHOD_ADDENDA.md` | Design reference. Most items approved; three open or unclear | Supplied by the product owner as a Word file and converted to Markdown. Not a versioned chapter. Authorises no effector in the simulation beta. Does not define G0–G7, H01–H20 or gate outcome terms |
+| Method Addenda, design decision record | Undated record, supplied 17 Dec 2026 | `docs/spec/source/SPEC-001_METHOD_ADDENDA.md` | Design reference. All items approved or included by the owner (next row) | Supplied by the product owner as a Word file and converted to Markdown. Not a versioned chapter. Authorises no effector in the simulation beta. Does not define G0–G7, H01–H20 or gate outcome terms |
+| Method Addenda, owner decisions | v1, 17 Dec 2026 | `docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v1.md` | Approved by the owner (stated in a session; not signed) | Decides the three open items (recursive self-improvement boundaries: build; CSVSE: adopt; TACRE and APIRCE: approved) and includes the items stated as adopted. Design direction only: changes no code, gate or threshold, and authorises no effector |
+| Method Addenda, incorporation plan and review questions | 0.8 draft | `docs/ADDENDA_INCORPORATION_V08.md` | Proposed | Maps all 22 items onto the code, proposes a simulation build order, and asks review questions R1–R25. No code until the owner answers them |
 | Evaluation increment (this build) | v0.7 | `docs/EVALUATION_V07.md` | Simulation beta | What 0.7.0 built against Gathering Results v1.1, decisions and gaps |
 | Gate and metric registry | 1 | `evaluation/registry/`, `docs/GATE_REGISTRY.md` (generated) | Draft | Machine-readable G0–G7, CR track, M001–M014, H01–H20 slots |
 | Design metaphor model | 0.6.0-beta.1 | `docs/DESIGN_METAPHOR_MODEL.md` | Design reference | |
-| Research note: LANCE (IEEE TMLCN 2026) | 1 | `docs/RESEARCH_LANCE_2026.md` | Advisory | The paper itself is not committed (copyright). Cited by DOI |
+| Research note: LANCE (IEEE TMLCN 2026) | 2 | `docs/RESEARCH_LANCE_2026.md` | Advisory | Version 2 is based on the full paper (version 1: abstract only). The paper is open access under CC BY 4.0; it is not committed and is cited by DOI |
+| Research note: Adaptive Security | 1 | `docs/RESEARCH_ADAPTIVE_SECURITY_2026.md` | Advisory | Human-layer attack simulation. Based on the vendor's own descriptions via web search; the site could not be read directly. Vendor claims not verified |
 
 ## Missing inputs: what is blocked until they arrive
 
@@ -64,21 +67,20 @@ template terms.
 ## Open questions for the product owner
 
 1. **Which documents define G0–G5 and H01–H20.** See *Missing inputs* above.
-2. **TACRE.** The Method Addenda record asks whether to formalize the Temporal
-   Attack-Chain Reconstruction Engine. The next "Approved" in the record sits
-   under the APIRCE heading, so it is unclear whether TACRE was approved.
-3. **Recursive self-improvement boundaries.** The record recommends that the
-   learning system may improve its own methods but never alter its trust
-   boundaries, signing roots, broker authorization rules or human-approval
-   requirements. No decision is recorded.
-4. **CSVSE.** The record recommends a Continuous Security Validation and
-   Simulation Engine that uses isolated, non-production environments. No decision
-   is recorded, and nothing in the build depends on it.
+2. **Method Addenda review questions R1–R25.** Answers are needed before the
+   addenda go into test code. They are in `docs/ADDENDA_INCORPORATION_V08.md` §4.
+   They include what APIRCE may do in a simulation beta, the definitions the
+   addenda leave out (C0–C4, T0–T3 and several named components), and the scope of
+   CSVSE and TACRE.
+
+Decided on 17 December 2026 (`docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v1.md`):
+the recursive self-improvement boundaries (build), CSVSE (adopt), and TACRE and
+APIRCE (approved).
 
 ## External references (not stored here)
 
 | Reference | Use |
 | --- | --- |
-| Y.-D. Lin et al., "LLM-Driven Alert Correlation and Lifecycle Prediction With Threat Intelligence for Attack Forensics" (LANCE), *IEEE Trans. Machine Learning in Communications and Networking*, 2026, DOI 10.1109/TMLCN.2026.3736372 | Research advice; see `docs/RESEARCH_LANCE_2026.md` |
+| Y.-D. Lin et al., "LLM-Driven Alert Correlation and Lifecycle Prediction With Threat Intelligence for Attack Forensics" (LANCE), *IEEE Trans. Machine Learning in Communications and Networking*, 2026, DOI 10.1109/TMLCN.2026.3736372 Research advice; see `docs/RESEARCH_LANCE_2026.md`. Open access, CC BY 4.0 |
 | MITRE ATT&CK Enterprise (STIX 2.1), downloaded at run time to `.cache/` | Local knowledge graph and lifecycle hypotheses. Not committed; MITRE ATT&CK Terms of Use apply |
 | NIST, AMTSO and FIPS references | Listed in Gathering Results v1.1 §14 |

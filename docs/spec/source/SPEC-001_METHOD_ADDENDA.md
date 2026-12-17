@@ -6,6 +6,7 @@
 | Nature | A record of proposed SPEC-001 Method addenda and the decision written against each. It is not a versioned SPEC-001 chapter |
 | Conversion | pandoc, Word to GitHub Markdown. Addendum titles are set as headings and one diagram did not survive (TECE §1). The text is otherwise as written, including its first-person recommendations |
 | Status in 0.7.0-beta.1 | Design reference. Adding it changes no code, gate, metric or threshold. How far the current code matches each addendum has not been assessed |
+| Owner decisions | All items approved or included on 17 December 2026: `SPEC-001_METHOD_ADDENDA_DECISIONS_v1.md`. The build plan and review questions are in `docs/ADDENDA_INCORPORATION_V08.md` |
 
 ## Read this first
 
@@ -51,8 +52,10 @@
 | Continuous Detection Coverage and Gap Analysis Engine (CDCG-AE) | Addendum | Stated as planned; no approval line of its own |
 | Continuous Security Validation and Simulation Engine (CSVSE) | Next decision | **Open.** Question asked; no answer recorded |
 
-Three items are open or unclear: the recursive self-improvement boundaries, TACRE and
-CSVSE. `docs/DOCUMENT_REGISTER.md` lists them as open questions for the product owner.
+This table records what the source document says. Three items were open or unclear in
+it: the recursive self-improvement boundaries, TACRE and CSVSE. The owner decided all
+three on 17 December 2026 and included the items stated as adopted or planned
+(`SPEC-001_METHOD_ADDENDA_DECISIONS_v1.md`).
 
 ---
 
