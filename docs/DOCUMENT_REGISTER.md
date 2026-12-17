@@ -26,8 +26,9 @@ changed after looking at holdout results (Gathering Results v1.1 §15).
 | Method Addenda, design decision record | Undated record, supplied 17 Dec 2026 | `docs/spec/source/SPEC-001_METHOD_ADDENDA.md` | Design reference. All items approved or included by the owner (next row) | Supplied by the product owner as a Word file and converted to Markdown. Not a versioned chapter. Authorises no effector in the simulation beta. Does not define G0–G7, H01–H20 or gate outcome terms |
 | Method Addenda, owner decisions | v1, 17 Dec 2026 | `docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v1.md` | Approved by the owner (stated in a session; not signed) | Decides the three open items (recursive self-improvement boundaries: build; CSVSE: adopt; TACRE and APIRCE: approved) and includes the items stated as adopted. Design direction only: changes no code, gate or threshold, and authorises no effector |
 | Method Addenda, owner decisions | v2, 17 Dec 2026 | `docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v2.md` | Approved by the owner (stated in a session; not signed) | Answers R1–R25 by accepting every recommendation. Adds to v1, supersedes nothing. Still owed: C0–C4 and T0–T3 definitions (R7), root-key holders (R13), priority reserve values (R17) |
+| Method Addenda, owner decisions | v3, 17 Dec 2026 | `docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v3.md` | Approved by the owner (stated in a session; not signed) | After reviewing slice A: adds the Lab Console server with its guard tests, and the whole CI workflows folder, to the protected scope. Widens R4; narrows nothing |
 | Method Addenda, incorporation plan and review questions | 0.8 draft | `docs/ADDENDA_INCORPORATION_V08.md` | Answered (decisions v2). Slice A built | Maps all 22 items onto the code, sets the simulation build order in slices A–E, and records review questions R1–R25 |
-| Protected scope (self-improvement boundary) | 1 | `evaluation/registry/protected_scope.json`, `.github/CODEOWNERS` | In force for the simulation beta | Method Addenda item 2, scope from R4 and R5. Rendered in `docs/GATE_REGISTRY.md`. The shadow-promotion gate rejects a protected change with `PROTECTED_INVARIANT`. Code-owner review is required only once the owner turns on that branch-protection setting |
+| Protected scope (self-improvement boundary) | 2 | `evaluation/registry/protected_scope.json`, `.github/CODEOWNERS` | In force for the simulation beta | Method Addenda item 2, scope from R4 and R5; version 2 adds the console server, its guard tests and the CI workflows (decisions v3). Version 1 was the R4 list. Rendered in `docs/GATE_REGISTRY.md`. The shadow-promotion gate rejects a protected change with `PROTECTED_INVARIANT`. Code-owner review is required only once the owner turns on that branch-protection setting |
 | CSVSE change-validation baseline | corpus-sim-0.1 | `evaluation/registry/baselines/corpus-sim-0.1.json` | In force for the simulation beta | Expected decisions per scenario, without timing values. In the protected scope: replaced only for an intended, explained decision change |
 | Evaluation increment (this build) | v0.7 | `docs/EVALUATION_V07.md` | Simulation beta | What 0.7.0 built against Gathering Results v1.1, decisions and gaps |
 | Gate and metric registry | 1 | `evaluation/registry/`, `docs/GATE_REGISTRY.md` (generated) | Draft | Machine-readable G0–G7, CR track, M001–M014, H01–H20 slots |
@@ -84,6 +85,8 @@ Decided on 17 December 2026:
   (approved).
 - `docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v2.md`: review questions
   R1–R25, every recommendation accepted.
+- `docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v3.md`: the Lab Console
+  server with its guard tests, and the CI workflows, join the protected scope.
 
 ## External references (not stored here)
 

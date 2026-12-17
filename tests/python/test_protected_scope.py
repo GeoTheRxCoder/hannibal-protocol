@@ -69,3 +69,21 @@ def test_shadow_gate_rejects_protected_changes_with_reason_code():
         assert r["decision"] == "reject", kw
         assert any(x.startswith("PROTECTED_INVARIANT") for x in r["reasons"]), kw
         assert r["boundary"]["allowed"] is False
+
+
+def test_console_server_its_tests_and_ci_workflows_are_protected():
+    """Owner decisions v3: console server and guard tests; the whole CI workflows folder."""
+    assert ps.load()["version"] == 2
+    for path, scope in [("console/server.py", "safety_contracts"),
+                        ("tests/python/test_console.py", "safety_contracts"),
+                        (".github/workflows/ci.yml", "gate_definitions"),
+                        (".github/workflows/other.yml", "gate_definitions")]:
+        assert ps.scope_of_path(path) == scope, path
+    # The display-only page stays outside the scope.
+    for path in ("console/web/app.js", "console/web/index.html", "console/web/app.css"):
+        assert ps.scope_of_path(path) is None, path
+    for kind, scope in [("console_command_channel", "safety_contracts"), ("ci_checks", "gate_definitions")]:
+        r = ps.check_changes(["model_weights", kind])
+        assert not r["allowed"] and [v["scope"] for v in r["violations"]] == [scope], kind
+    r = _gate(changes=["model_weights"], changed_paths=[".github/workflows/ci.yml"])
+    assert r["decision"] == "reject" and any(x.startswith("PROTECTED_INVARIANT") for x in r["reasons"])

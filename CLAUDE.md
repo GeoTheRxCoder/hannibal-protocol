@@ -37,7 +37,10 @@ specifications, decisions and results count only once they are committed here.
 8. **Protected scope.** `evaluation/registry/protected_scope.json` (Method Addenda
    item 2) lists what the learning system may never change: trust anchors and
    signing keys, broker authorization rules, human-approval requirements, safety
-   contracts, and gate definitions and thresholds. Promotion candidates declare
+   contracts, and gate definitions and thresholds; since owner decisions v3 also the
+   Lab Console server (`console/server.py`) with its guard tests
+   (`tests/python/test_console.py`), and every CI workflow (`.github/workflows/`).
+   Promotion candidates declare
    their change kinds, and the shadow gate fails closed with `PROTECTED_INVARIANT`.
    Do not narrow the scope, add learnable kinds or weaken that check without the
    owner's versioned decision. Protected files are listed in `.github/CODEOWNERS`.

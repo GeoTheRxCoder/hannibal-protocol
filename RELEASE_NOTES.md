@@ -10,6 +10,7 @@ Windows claim, no new console action.
   - `evaluation/registry/protected_scope.json` lists what the learning system may never change: trust anchors and signing keys, broker authorization rules, human-approval requirements, safety contracts, and gate definitions and thresholds.
   - The shadow-promotion gate (`ml/shadow_gate.py`) now fails closed. A candidate must declare its change kinds (`--changes model_weights,...`). It is rejected with `PROTECTED_INVARIANT` if it declares nothing, an unknown kind or a protected kind, or changes a protected file (`--changed-files`).
   - `.github/CODEOWNERS` names the owner for every protected path. A test keeps it in step with the manifest.
+  - After reviewing slice A, the owner widened the scope (decisions v3, protected scope version 2): the Lab Console server (`console/server.py`) with its guard tests, and the whole `.github/workflows/` folder. The display-only console page stays outside it.
 - **Release and rollback records** (addenda item 1, R16): `db/eval_002.sql` adds detection releases, promotion gate results and rollback events to the evaluation store. The store enforces:
   - Promotion one stage at a time, only after a PASS.
   - A human approval, a named reviewer and native endpoint evidence for the pilot and production stages.
@@ -40,7 +41,7 @@ The rollback drill also now writes a failing receipt instead of crashing if a bu
 Channel ablation on corpus-sim-0.1 covers the 15 scenarios whose ground truth is malicious. Without `etw-kernel-file`, 1 of 15 is detected, against 14 of 15 with every channel. Without `file-hash-probe`, SIM-M003 is lost. No other channel changes a detection. The corpus leans heavily on decoy file access, and corpus 0.2 (R25) should widen it. These are counts on synthetic scenarios, not detection rates.
 
 ## Verified in the build environment (Linux, .NET 10, Python 3.13)
-146 core checks, 11 policy smoke checks, 159 Python tests. A full evaluation run
+146 core checks, 11 policy smoke checks, 160 Python tests. A full evaluation run
 with CSVSE change validation (21 of 21 scenarios unchanged), channel ablation
 and the rollback drill (10 of 10 checks). Two separate harness runs gave
 identical decisions.

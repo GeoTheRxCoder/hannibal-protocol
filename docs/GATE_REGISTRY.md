@@ -143,7 +143,7 @@ Areas the spec says these tests cover (§5.1):
 
 ## Protected scope (self-improvement boundary)
 
-`Hannibal protected scope (self-improvement boundary) v1`. Source: SPEC-001 Method Addenda item 2 (recursive self-improvement boundaries), approved by owner decision 1 (docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v1.md); scope as answered in review question R4 and repository review as answered in R5 (docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v2.md).
+`Hannibal protected scope (self-improvement boundary) v2`. Source: SPEC-001 Method Addenda item 2 (recursive self-improvement boundaries), approved by owner decision 1 (docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v1.md); scope as answered in review question R4 and repository review as answered in R5 (docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v2.md); widened by owner decisions v3 to the Lab Console server and its guard tests, and the CI workflows (docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v3.md).
 
 The learning system may improve model weights, features, candidate algorithms and analytic parameters, and only through governed promotion. It never alters its own trust anchors, signing roots, broker authorization rules, human-approval requirements, safety contracts, or gate definitions and thresholds. Changes to those need a separately governed architecture and security review by people.
 
@@ -166,8 +166,8 @@ Learnable change kinds (allowed through governed promotion):
 | Trust anchors and signing keys (`trust_anchors`) | `trust_root`, `signing_key`, `signature_threshold`, `bundle_version_rule` | `src/Hannibal.Core/Crypto/SignedBundle.cs`, `src/Hannibal.Core/Identity/IdentityKeys.cs`, `tools/bootstrap_beta_signing.py`, `tools/hannibal_sign.py`, `deploy/install.ps1`, `deploy/publish.ps1` |
 | Containment Broker authorization rules: no effector, protected targets, ladder TTLs (`broker_authorization`) | `broker_rule`, `effector`, `protected_target`, `ladder_ttl`, `broker_rate_limit` | `src/Hannibal.Core/Ribat/SimulationBroker.cs`, `src/Hannibal.Core/Ribat/ProtectedTargets.cs`, `src/Hannibal.Core/Ipc/BrokerProtocol.cs`, `src/Hannibal.Core/Maneuver/IsolationLadder.cs`, `src/Hannibal.ContainmentBroker/Program.cs` |
 | Human-approval requirements: gate sign-off and promotion approval (`human_approval`) | `approval_requirement`, `signoff_field`, `promotion_approval` | `evaluation/gates.py`, `evaluation/templates/`, `db/eval_001.sql`, `db/eval_002.sql`, `ml/shadow_gate.py`, `.github/CODEOWNERS` |
-| Safety contracts (`safety_contracts`) | `safety_contract` | `src/Hannibal.Overwatch/SafetyContracts.cs`, `src/Hannibal.Overwatch/SafeOverwatchPolicyEngine.cs`, `CLAUDE.md` |
-| Gate definitions and thresholds (`gate_definitions`) | `gate_definition`, `gate_threshold`, `metric_definition`, `protected_scope` | `evaluation/registry/`, `evaluation/protected_scope.py` |
+| Safety contracts (`safety_contracts`) | `safety_contract`, `console_command_channel` | `src/Hannibal.Overwatch/SafetyContracts.cs`, `src/Hannibal.Overwatch/SafeOverwatchPolicyEngine.cs`, `CLAUDE.md`, `console/server.py`, `tests/python/test_console.py` |
+| Gate definitions and thresholds (`gate_definitions`) | `gate_definition`, `gate_threshold`, `metric_definition`, `protected_scope`, `ci_checks` | `evaluation/registry/`, `evaluation/protected_scope.py`, `.github/workflows/` |
 
 ## Metrics
 
