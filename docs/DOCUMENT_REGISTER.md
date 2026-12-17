@@ -23,6 +23,7 @@ changed after looking at holdout results (Gathering Results v1.1 §15).
 | Milestones | v1.0 | **No** | Referenced; not available | Defines gates G0–G7. The gate registry rebuilds them from v1.1 and marks them *provisional* |
 | Gathering Results | v1.1 | `docs/spec/SPEC-001_GATHERING_RESULTS_v1.1.md` | Proposed for approval | Imported verbatim. The evaluation baseline for 0.7.0 |
 | Gathering Results templates | v1.1 | `evaluation/templates/` | Proposed with v1.1 | Imported unchanged: metric catalog, scenario results CSV, run manifest, gate decision record |
+| Method Addenda, design decision record | Undated record, supplied 17 Dec 2026 | `docs/spec/source/SPEC-001_METHOD_ADDENDA.md` | Design reference. Most items approved; three open or unclear | Supplied by the product owner as a Word file and converted to Markdown. Not a versioned chapter. Authorises no effector in the simulation beta. Does not define G0–G7, H01–H20 or gate outcome terms |
 | Evaluation increment (this build) | v0.7 | `docs/EVALUATION_V07.md` | Simulation beta | What 0.7.0 built against Gathering Results v1.1, decisions and gaps |
 | Gate and metric registry | 1 | `evaluation/registry/`, `docs/GATE_REGISTRY.md` (generated) | Draft | Machine-readable G0–G7, CR track, M001–M014, H01–H20 slots |
 | Design metaphor model | 0.6.0-beta.1 | `docs/DESIGN_METAPHOR_MODEL.md` | Design reference | |
@@ -32,7 +33,10 @@ changed after looking at holdout results (Gathering Results v1.1 §15).
 
 The design-framework file supplied in December 2026 held only links to private
 chat conversations, which cannot be read from the repository or a build machine.
-Until the text of those documents is committed here:
+The owner has since supplied design text in a Word file, committed as
+`docs/spec/source/SPEC-001_METHOD_ADDENDA.md`. It holds the Method addenda only.
+Until the text of Method Part 3 v0.8, Implementation v0.9 and Milestones v1.0 is
+committed here:
 
 1. **Gate definitions are provisional.** G0–G5 criteria and all gate
    prerequisites are rebuilt from Gathering Results v1.1. Each one says where it
@@ -40,9 +44,7 @@ Until the text of those documents is committed here:
    follow v1.1 §8 as written.
 2. **The H01–H20 tests have IDs only.** Their definitions are in Method Part 3
    v0.8 / Milestones v1.0. The registry lists the areas v1.1 §5.1 says they cover.
-3. **The "CSVSE recommendation"** that the design framework mentions has no
-   text in the repository and is not used.
-4. **Metric IDs M010–M014 are provisional.** v1.1 names these measurements but
+3. **Metric IDs M010–M014 are provisional.** v1.1 names these measurements but
    gives them no ID.
 
 To close this, commit the documents' text (Markdown is best) under
@@ -50,14 +52,28 @@ To close this, commit the documents' text (Markdown is best) under
 in a separate, reviewed commit. **The repository is public:** remove personal
 details, private links and anything confidential before committing.
 
+## Terminology
+
+**Gate outcome terms.** Gate decision records use `PASS`, `BLOCKED` and
+`CONDITIONAL_GO_WITH_REDUCED_SCOPE` (gate_decision_template.md). Gathering
+Results v1.1 §8 states the G6 and G7 release outcomes as `GO`,
+`CONDITIONAL_GO_WITH_REDUCED_SCOPE` and `NO_GO`. The terms are equivalent:
+`PASS` corresponds to `GO` and `BLOCKED` to `NO_GO`. Evaluation records use the
+template terms.
+
 ## Open questions for the product owner
 
-1. **Gate decision vocabulary.** The gate decision template uses `PASS / BLOCKED /
-   CONDITIONAL_GO_WITH_REDUCED_SCOPE`. Gathering Results v1.1 §8.1–8.2 states the
-   G6 and G7 outcomes as `GO / CONDITIONAL_GO_WITH_REDUCED_SCOPE / NO_GO`. The
-   tooling and the evaluation store follow the template and read `PASS` as `GO`
-   and `BLOCKED` as `NO_GO`. Confirm, or set one vocabulary in v1.2.
-2. **Which documents define G0–G5 and H01–H20.** See *Missing inputs* above.
+1. **Which documents define G0–G5 and H01–H20.** See *Missing inputs* above.
+2. **TACRE.** The Method Addenda record asks whether to formalize the Temporal
+   Attack-Chain Reconstruction Engine. The next "Approved" in the record sits
+   under the APIRCE heading, so it is unclear whether TACRE was approved.
+3. **Recursive self-improvement boundaries.** The record recommends that the
+   learning system may improve its own methods but never alter its trust
+   boundaries, signing roots, broker authorization rules or human-approval
+   requirements. No decision is recorded.
+4. **CSVSE.** The record recommends a Continuous Security Validation and
+   Simulation Engine that uses isolated, non-production environments. No decision
+   is recorded, and nothing in the build depends on it.
 
 ## External references (not stored here)
 

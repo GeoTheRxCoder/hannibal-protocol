@@ -61,6 +61,12 @@ and the v0.5 safety rules still applies.
 9. **The lifecycle view is a hypothesis, not an input.** It is computed from
    public ATT&CK group profiles and shown beside a matrix-order baseline it does
    not beat. It feeds no policy decision.
+10. **Gate outcome terms.** Gate decision records use `PASS`, `BLOCKED` and
+    `CONDITIONAL_GO_WITH_REDUCED_SCOPE` (gate_decision_template.md). Gathering
+    Results v1.1 §8 states the G6 and G7 release outcomes as `GO`,
+    `CONDITIONAL_GO_WITH_REDUCED_SCOPE` and `NO_GO`. The terms are equivalent:
+    `PASS` corresponds to `GO` and `BLOCKED` to `NO_GO`. Evaluation records use
+    the template terms.
 
 ## 3. Results of the reference run (Linux build host, engineering simulation)
 
@@ -86,7 +92,8 @@ estimate.
 - **Missing source documents.** Method Part 2 v0.6, Method Part 3 v0.8,
   Implementation v0.9 and Milestones v1.0 are not in the repository. Gates G0–G5
   are provisional, and H01–H20 have IDs but no definitions
-  (`docs/DOCUMENT_REGISTER.md`).
+  (`docs/DOCUMENT_REGISTER.md`). The SPEC-001 Method Addenda design record is now
+  in `docs/spec/source/`, but it defines no gates or tests.
 - **No native Windows runtime evidence yet.** The first Windows 11 build record
   comes from running `run-simulation.ps1` on a Windows 11 PC.
 - **Not measured:** M003/M004 (CPU and memory on a reference device), M005
@@ -96,9 +103,6 @@ estimate.
   collector is the top G1 telemetry priority (see the research note).
 - **The lifecycle view has no sequenced ground truth.** It ties a trivial
   baseline on public CTI.
-- **Two vocabularies for gate outcomes.** The v1.1 template says PASS/BLOCKED;
-  §8 says GO/NO_GO for G6/G7. The tooling follows the template; the owner should
-  confirm (`docs/DOCUMENT_REGISTER.md`, open questions).
 - **The corpus is small and synthetic.** Its scenarios are Hannibal-shaped
   observations, not replayed real telemetry.
 

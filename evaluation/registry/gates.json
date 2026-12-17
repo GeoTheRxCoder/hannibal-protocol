@@ -6,6 +6,13 @@
     "BLOCKED",
     "CONDITIONAL_GO_WITH_REDUCED_SCOPE"
   ],
+  "decision_value_equivalents": {
+    "GO": "PASS",
+    "NO_GO": "BLOCKED",
+    "CONDITIONAL_GO_WITH_REDUCED_SCOPE": "CONDITIONAL_GO_WITH_REDUCED_SCOPE",
+    "source": "Gathering Results v1.1 §8.1–8.2 and gate_decision_template.md",
+    "note": "Gate decision records use the template terms. Gathering Results v1.1 §8 states the G6 and G7 release outcomes as GO, CONDITIONAL_GO_WITH_REDUCED_SCOPE and NO_GO; the terms are equivalent."
+  },
   "evidence_classes": {
     "engineering_simulation": "Synthetic in-process scenarios, unit and integration tests, Python tools. Engineering evidence only (§1.1).",
     "native_windows_build": "A build of the full solution on Windows 11. Proves it compiles there, nothing about runtime behaviour.",

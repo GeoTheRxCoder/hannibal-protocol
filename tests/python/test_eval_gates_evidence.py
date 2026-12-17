@@ -170,3 +170,13 @@ def test_gate_registry_doc_is_generated_from_the_registry():
     from evaluation import registry_doc
     assert registry_doc.DOC_PATH.read_text(encoding="utf-8") == registry_doc.render(), \
         "docs/GATE_REGISTRY.md is stale: run `python -m evaluation registry-doc`"
+
+
+def test_gate_outcome_terms_state_the_release_equivalence():
+    from evaluation import registry_doc
+    reg = gates.load_registry()
+    eq = reg["decision_value_equivalents"]
+    assert eq["GO"] == "PASS" and eq["NO_GO"] == "BLOCKED"
+    assert set(eq[k] for k in ("GO", "NO_GO", "CONDITIONAL_GO_WITH_REDUCED_SCOPE")) <= set(reg["decision_values"])
+    text = registry_doc.render()
+    assert "`PASS` corresponds to `GO`" in text and "`BLOCKED` corresponds to `NO_GO`" in text

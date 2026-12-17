@@ -67,8 +67,13 @@ def render(gates: dict | None = None, metrics: dict | None = None) -> str:
          ""]
     L += [f"{i}. {r}" for i, r in enumerate(gates.get("rules", []), 1)]
     L += ["", "Decision values: " + ", ".join(f"`{v}`" for v in gates.get("decision_values", [])) +
-          ". Tooling proposes only `PASS` or `BLOCKED`; a reduced-scope decision is a human judgement.",
-          "", "## Evidence classes", "", "| Class | Short | Meaning |", "| --- | --- | --- |"]
+          ". Tooling proposes only `PASS` or `BLOCKED`; a reduced-scope decision is a human judgement."]
+    eq = gates.get("decision_value_equivalents") or {}
+    pairs = [(k, v) for k, v in eq.items() if k not in ("source", "note") and k != v]
+    if pairs:
+        L += ["", "**Gate outcome terms.** " + _cell(eq.get("note")) + " For the release gates, " +
+              " and ".join(f"`{v}` corresponds to `{k}`" for k, v in pairs) + f". Source: {_cell(eq.get('source'))}."]
+    L += ["", "## Evidence classes", "", "| Class | Short | Meaning |", "| --- | --- | --- |"]
     for k, v in gates.get("evidence_classes", {}).items():
         L.append(f"| `{k}` | {CLASS_SHORT.get(k, k)} | {_cell(v)} |")
     L += ["", "## Gates", ""]

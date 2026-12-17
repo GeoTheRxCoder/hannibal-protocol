@@ -7,6 +7,8 @@ device. Nothing here is native Windows validation or a protection claim.
 
 ## New
 - SPEC-001 Gathering Results v1.1 and its templates in the repository, with a document register (`docs/DOCUMENT_REGISTER.md`).
+- SPEC-001 Method Addenda, the owner's design decision record, converted to Markdown (`docs/spec/source/SPEC-001_METHOD_ADDENDA.md`). Design reference only: it changes no code, gate or threshold, and three of its decisions are still open.
+- Gate outcome terms stated in the registry: `PASS` corresponds to v1.1 §8's `GO` and `BLOCKED` to `NO_GO`.
 - Scenario harness (`HannibalSimulator scenarios`) and a 21-scenario corpus: benign, malicious, evidence-independence negatives, telemetry negatives and an ambiguous case.
 - `evaluation/` package:
   - §4.2 outcome taxonomy and Wilson intervals; Garwood bound for false-alert episodes.

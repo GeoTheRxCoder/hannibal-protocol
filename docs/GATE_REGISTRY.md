@@ -19,6 +19,8 @@ Registry `SPEC-001 release gate registry` · metrics `SPEC-001 metric registry` 
 
 Decision values: `PASS`, `BLOCKED`, `CONDITIONAL_GO_WITH_REDUCED_SCOPE`. Tooling proposes only `PASS` or `BLOCKED`; a reduced-scope decision is a human judgement.
 
+**Gate outcome terms.** Gate decision records use the template terms. Gathering Results v1.1 §8 states the G6 and G7 release outcomes as GO, CONDITIONAL_GO_WITH_REDUCED_SCOPE and NO_GO; the terms are equivalent. For the release gates, `PASS` corresponds to `GO` and `BLOCKED` corresponds to `NO_GO`. Source: Gathering Results v1.1 §8.1–8.2 and gate_decision_template.md.
+
 ## Evidence classes
 
 | Class | Short | Meaning |
