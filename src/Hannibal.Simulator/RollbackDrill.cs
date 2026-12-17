@@ -60,6 +60,8 @@ public static class RollbackDrill
         var failed = SignedBundleVerifier.Verify(v4, v4Sig, trust, "model", Now, 3);
         var (failedModel, failedCode) = SignedModelLoader.Load(v4, v4Sig, trust, Now, 3);
         Check("new_release_loads", failed.Ok && failedModel is not null, $"version 4 {failedCode}");
+        if (goodModel is null || failedModel is null || !good.Ok || !failed.Ok)
+            return Finish(outDir, say, false, steps, good, failed, null);
 
         // 3. Rollback trigger: the new release flags a benign reference window that the known-good one does not.
         double[] benign = new double[8];
@@ -76,9 +78,10 @@ public static class RollbackDrill
         var restored = SignedBundleVerifier.Verify(v5, v5Sig, trust, "model", Now, 4);
         var (restoredModel, restoredCode) = SignedModelLoader.Load(v5, v5Sig, trust, Now, 4);
         Check("known_good_reissued_as_version_5", restored.Ok && restoredModel is { ShadowOnly: false }, $"version 5 {restoredCode}");
-        bool same = restored.Ok && good.Ok && PayloadSha(restored.Bundle!) == PayloadSha(good.Bundle!);
+        if (restoredModel is null || !restored.Ok) return Finish(outDir, say, false, steps, good, failed, restored);
+        bool same = PayloadSha(restored.Bundle!) == PayloadSha(good.Bundle!);
         Check("restored_artifact_is_known_good", same, "payload SHA-256 of version 5 equals that of version 3");
-        var sRestored = restoredModel!.Scorer.Score(benign, 1.0);
+        var sRestored = restoredModel.Scorer.Score(benign, 1.0);
         Check("restored_behaviour_matches_known_good", Math.Abs(sRestored.AnomalyRatio - sGood.AnomalyRatio) < 1e-12,
             $"benign reference window ratio {sRestored.AnomalyRatio:0.###}");
 
@@ -88,6 +91,19 @@ public static class RollbackDrill
         Check("replay_of_older_versions_refused", replayGood == "BUNDLE_ROLLBACK" && replayFailed == "BUNDLE_ROLLBACK",
             $"version 3: {replayGood}; version 4: {replayFailed}");
 
+        return Finish(outDir, say, ok, steps, good, failed, restored);
+    }
+
+    private static JsonObject Part(int version, BundleResult? r) => new()
+    {
+        ["version"] = version,
+        ["artifact_sha256"] = r is { Ok: true } ? PayloadSha(r.Bundle!) : null,
+        ["bundle_sha256"] = r?.Bundle?.Sha256
+    };
+
+    private static int Finish(string outDir, Action<string> say, bool ok, JsonArray steps,
+        BundleResult good, BundleResult failed, BundleResult? restored)
+    {
         var receipt = new JsonObject
         {
             ["format"] = Format,
@@ -96,9 +112,9 @@ public static class RollbackDrill
             ["passed"] = ok,
             ["artifact_type"] = "model",
             ["bundle_id"] = BundleId,
-            ["known_good"] = new JsonObject { ["version"] = 3, ["artifact_sha256"] = good.Ok ? PayloadSha(good.Bundle!) : null, ["bundle_sha256"] = good.Bundle?.Sha256 },
-            ["failed"] = new JsonObject { ["version"] = 4, ["artifact_sha256"] = failed.Ok ? PayloadSha(failed.Bundle!) : null, ["bundle_sha256"] = failed.Bundle?.Sha256 },
-            ["restored"] = new JsonObject { ["version"] = 5, ["artifact_sha256"] = restored.Ok ? PayloadSha(restored.Bundle!) : null, ["bundle_sha256"] = restored.Bundle?.Sha256 },
+            ["known_good"] = Part(3, good),
+            ["failed"] = Part(4, failed),
+            ["restored"] = Part(5, restored),
             ["trigger_reason"] = "new release flags a benign reference window that the known-good release does not",
             ["checks"] = steps,
             ["limits"] = "Library-level drill in one process on a synthetic clock with a labelled test signing key. " +

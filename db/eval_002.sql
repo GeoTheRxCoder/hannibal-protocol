@@ -1,4 +1,6 @@
 -- Governed detection-engine promotion records (SPEC-001 Method Addenda item 1, owner decision R16).
+-- Applied on every connect. Triggers whose rules changed after they were first published are
+-- dropped and re-created, so stores made by an earlier copy of this file get the current rules.
 -- Releases, promotion gate results and rollback events. Applied after eval_001.sql in the same
 -- evaluation store; never opened by the services. Rebuilt from the addendum's proposed schema:
 -- UUID columns are TEXT, and the stage rules below are enforced in the store, not only in code.
@@ -40,12 +42,22 @@ BEGIN
   SELECT RAISE(ABORT, 'a release is recorded as a research candidate or in offline evaluation, then promoted');
 END;
 
--- What was released cannot be rewritten.
-CREATE TRIGGER IF NOT EXISTS trg_release_identity_immutable
+-- What was released, and the evidence it was released on, cannot be rewritten. (Without
+-- evidence_class here, a simulation release could be relabelled as native and piloted.)
+DROP TRIGGER IF EXISTS trg_release_identity_immutable;
+CREATE TRIGGER trg_release_identity_immutable
 BEFORE UPDATE OF release_id, candidate_id, artifact_type, version, artifact_hash, signature,
-  change_kinds_json, previous_release_id, created_utc ON detection_releases
+  evidence_class, change_kinds_json, evaluation_report_id, previous_release_id, created_utc ON detection_releases
 BEGIN
-  SELECT RAISE(ABORT, 'release identity, artifact hash and signature are immutable');
+  SELECT RAISE(ABORT, 'release identity, artifact hash, signature and evidence class are immutable');
+END;
+
+-- A human approval, once recorded, is never replaced or removed.
+CREATE TRIGGER IF NOT EXISTS trg_release_approval_immutable
+BEFORE UPDATE OF approval_id ON detection_releases
+WHEN OLD.approval_id IS NOT NULL AND NEW.approval_id IS NOT OLD.approval_id
+BEGIN
+  SELECT RAISE(ABORT, 'a recorded approval cannot be changed');
 END;
 
 CREATE TRIGGER IF NOT EXISTS trg_release_undeletable
@@ -54,10 +66,12 @@ BEGIN
   SELECT RAISE(ABORT, 'release records are append-only');
 END;
 
--- Promotion moves forward exactly one stage, and only after the gate for the stage being left
--- has a PASS result. Production also needs a PASS on the production gate itself. A failed
--- release is not demoted: it is replaced by a rollback event.
-CREATE TRIGGER IF NOT EXISTS trg_release_promotion_order
+-- Promotion moves forward exactly one stage, and only when the LATEST result for the gate of
+-- the stage being left is PASS: a later BLOCKED re-evaluation overrides an earlier PASS.
+-- Production also needs its own gate's latest result to be PASS. A failed release is not
+-- demoted: it is replaced by a rollback event.
+DROP TRIGGER IF EXISTS trg_release_promotion_order;
+CREATE TRIGGER trg_release_promotion_order
 BEFORE UPDATE OF promotion_stage ON detection_releases
 WHEN NEW.promotion_stage <> OLD.promotion_stage
 BEGIN
@@ -66,14 +80,16 @@ BEGIN
            WHEN 'shadow' THEN 2 WHEN 'controlled_pilot' THEN 3 WHEN 'production' THEN 4 END)
      <> (CASE OLD.promotion_stage WHEN 'research_candidate' THEN 0 WHEN 'offline_evaluation' THEN 1
            WHEN 'shadow' THEN 2 WHEN 'controlled_pilot' THEN 3 WHEN 'production' THEN 4 END) + 1;
-  SELECT RAISE(ABORT, 'promotion needs a PASS result on the gate of the stage being left')
-  WHERE OLD.promotion_stage <> 'research_candidate' AND NOT EXISTS (
-    SELECT 1 FROM promotion_gate_results g
-    WHERE g.release_id = NEW.release_id AND g.gate_name = OLD.promotion_stage AND g.result = 'PASS');
-  SELECT RAISE(ABORT, 'production needs a PASS result on the production gate')
-  WHERE NEW.promotion_stage = 'production' AND NOT EXISTS (
-    SELECT 1 FROM promotion_gate_results g
-    WHERE g.release_id = NEW.release_id AND g.gate_name = 'production' AND g.result = 'PASS');
+  SELECT RAISE(ABORT, 'promotion needs a PASS as the latest result on the gate of the stage being left')
+  WHERE OLD.promotion_stage <> 'research_candidate' AND (
+    SELECT g.result FROM promotion_gate_results g
+    WHERE g.release_id = NEW.release_id AND g.gate_name = OLD.promotion_stage
+    ORDER BY g.rowid DESC LIMIT 1) IS NOT 'PASS';
+  SELECT RAISE(ABORT, 'production needs a PASS as the latest result on the production gate')
+  WHERE NEW.promotion_stage = 'production' AND (
+    SELECT g.result FROM promotion_gate_results g
+    WHERE g.release_id = NEW.release_id AND g.gate_name = 'production'
+    ORDER BY g.rowid DESC LIMIT 1) IS NOT 'PASS';
 END;
 
 CREATE TABLE IF NOT EXISTS promotion_gate_results (
@@ -147,7 +163,8 @@ END;
 
 -- eval_001's sign-off CHECKs use length(x) > 0, which SQL's three-valued logic lets pass when x is
 -- NULL: a "signed" gate decision with no reviewer, no owner or no release scope was accepted.
--- These triggers close that for new and existing stores alike (CREATE TABLE cannot be altered).
+-- These triggers close that for new and existing stores alike (CREATE TABLE cannot be altered),
+-- on INSERT and on an UPDATE that turns a draft into a signed record.
 CREATE TRIGGER IF NOT EXISTS trg_signed_decisions_need_approvers
 BEFORE INSERT ON gate_decisions
 WHEN NEW.record_kind = 'signed' AND (
@@ -160,6 +177,24 @@ BEGIN
 END;
 CREATE TRIGGER IF NOT EXISTS trg_draft_decisions_carry_no_approvers
 BEFORE INSERT ON gate_decisions
+WHEN NEW.record_kind = 'draft' AND (NEW.independent_reviewer IS NOT NULL OR NEW.product_owner IS NOT NULL
+  OR NEW.signed_utc IS NOT NULL)
+BEGIN
+  SELECT RAISE(ABORT, 'a draft gate decision carries no approvers');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_signed_decisions_need_approvers_update
+BEFORE UPDATE ON gate_decisions
+WHEN NEW.record_kind = 'signed' AND (
+  COALESCE(length(NEW.independent_reviewer), 0) = 0 OR COALESCE(length(NEW.product_owner), 0) = 0
+  OR COALESCE(length(NEW.signed_utc), 0) = 0 OR COALESCE(length(NEW.evidence_manifest_sha256), 0) <> 64
+  OR NEW.independent_reviewer = NEW.product_owner
+  OR (NEW.status <> 'BLOCKED' AND COALESCE(length(NEW.release_scope), 0) = 0))
+BEGIN
+  SELECT RAISE(ABORT, 'a signed gate decision needs a reviewer, a different product owner, a signing time, a sealed evidence digest and, unless BLOCKED, a release scope');
+END;
+CREATE TRIGGER IF NOT EXISTS trg_draft_decisions_carry_no_approvers_update
+BEFORE UPDATE ON gate_decisions
 WHEN NEW.record_kind = 'draft' AND (NEW.independent_reviewer IS NOT NULL OR NEW.product_owner IS NOT NULL
   OR NEW.signed_utc IS NOT NULL)
 BEGIN

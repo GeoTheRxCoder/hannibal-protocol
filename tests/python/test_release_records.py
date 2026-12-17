@@ -38,10 +38,10 @@ def test_promotion_moves_one_stage_at_a_time_after_a_pass(tmp_path):
     with pytest.raises(sqlite3.IntegrityError, match="one stage"):
         store.promote(db, "r1", "shadow")
     store.promote(db, "r1", "offline_evaluation")
-    with pytest.raises(sqlite3.IntegrityError, match="PASS result"):
+    with pytest.raises(sqlite3.IntegrityError, match="PASS as the latest result"):
         store.promote(db, "r1", "shadow")
     _pass(db, "r1", "offline_evaluation", result="BLOCKED")
-    with pytest.raises(sqlite3.IntegrityError, match="PASS result"):
+    with pytest.raises(sqlite3.IntegrityError, match="PASS as the latest result"):
         store.promote(db, "r1", "shadow")
     _pass(db, "r1", "offline_evaluation")
     store.promote(db, "r1", "shadow")
@@ -142,3 +142,48 @@ def test_signed_gate_decisions_cannot_carry_null_approvers(tmp_path):
                 db.execute(cols, row)
     with db:
         db.execute(cols, ("ok", "G0", "signed", "BLOCKED", H1, "reviewer-1", "owner-1", "2026-12-01T00:00:00Z", None))
+
+
+# --- Review findings on slice A (each was reproducible before the fix) -----------------------
+
+def test_evidence_class_and_approval_cannot_be_rewritten(tmp_path):
+    db = _db(tmp_path)
+    _release(db, "r1", H1, stage="offline_evaluation")
+    with pytest.raises(sqlite3.IntegrityError, match="evidence class"):
+        with db:
+            db.execute("UPDATE detection_releases SET evidence_class = 'native_windows_vm'")
+    _release(db, "r2", H2, stage="offline_evaluation", evidence="native_windows_vm")
+    _pass(db, "r2", "offline_evaluation")
+    store.promote(db, "r2", "shadow")
+    _pass(db, "r2", "shadow")
+    store.promote(db, "r2", "controlled_pilot", approval_id="approval-1")
+    for sql in ("UPDATE detection_releases SET approval_id = 'approval-2' WHERE release_id = 'r2'",
+                "UPDATE detection_releases SET approval_id = NULL WHERE release_id = 'r2'"):
+        with pytest.raises(sqlite3.IntegrityError):
+            with db:
+                db.execute(sql)
+
+
+def test_a_later_blocked_result_overrides_an_earlier_pass(tmp_path):
+    db = _db(tmp_path)
+    _release(db, "r1", H1, stage="offline_evaluation")
+    _pass(db, "r1", "offline_evaluation")
+    _pass(db, "r1", "offline_evaluation", result="BLOCKED")
+    with pytest.raises(sqlite3.IntegrityError, match="latest result"):
+        store.promote(db, "r1", "shadow")
+    store.record_gate_result(db, gate_result_id="r1-offline-PASS-again", release_id="r1",
+                             gate_name="offline_evaluation", result="PASS", metrics={}, evidence_class=SIM)
+    store.promote(db, "r1", "shadow")
+
+
+def test_a_draft_cannot_be_updated_into_a_signed_record_without_approvers(tmp_path):
+    db = _db(tmp_path)
+    with db:
+        db.execute("INSERT INTO gate_decisions(decision_id, gate_id, record_kind, status, evidence_manifest_sha256, "
+                   "record_json, created_utc) VALUES ('d', 'G0', 'draft', 'PASS', ?, '{}', 'now')", (H1,))
+    for sql in ("UPDATE gate_decisions SET record_kind = 'signed', product_owner = 'owner-1', "
+                "signed_utc = '2026-12-01T00:00:00Z', release_scope = 'x'",
+                "UPDATE gate_decisions SET independent_reviewer = 'reviewer-1'"):
+        with pytest.raises(sqlite3.IntegrityError):
+            with db:
+                db.execute(sql)

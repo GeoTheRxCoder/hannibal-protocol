@@ -101,3 +101,30 @@ def test_cli_lists_the_csvse_commands():
     with pytest.raises(SystemExit) as e:
         main(["csvse", "--help"])
     assert e.value.code == 0
+
+
+def test_output_folder_is_cleared_only_if_csvse_made_it(tmp_path):
+    keep = tmp_path / "keep"
+    keep.mkdir()
+    (keep / "notes.txt").write_text("important")
+    with pytest.raises(SystemExit, match="refusing to clear"):
+        csvse.fresh_output_dir(keep)
+    assert (keep / "notes.txt").read_text() == "important"
+    made = csvse.fresh_output_dir(tmp_path / "made")
+    (made / "old.json").write_text("{}")
+    again = csvse.fresh_output_dir(made)
+    assert again == made and not (made / "old.json").exists() and (made / csvse.OUTPUT_MARKER).exists()
+    assert csvse.fresh_output_dir(tmp_path / "empty-existing").is_absolute()
+
+
+def test_simulator_gets_absolute_paths_from_any_working_folder(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(csvse, "simulator", lambda args, log, build=False: calls.append(args) or 1)
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit, match="reference run failed"):
+        csvse.ablate(CORPUS, "rel-out", channels=["etw-kernel-file"], say=lambda s: None)
+    with pytest.raises(SystemExit, match="no receipt"):
+        csvse.rollback_drill("rel-drill", say=lambda s: None)
+    from pathlib import Path
+    assert all(Path(a).is_absolute() for a in (calls[0][1], calls[0][2], calls[1][1]))
+    assert str(tmp_path) in calls[0][2] and str(tmp_path) in calls[1][1]

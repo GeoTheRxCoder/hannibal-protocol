@@ -38,6 +38,9 @@ PROCESS_CHANNEL = "etw-kernel-process"
 # start time, so these differ between runs even when every decision is the same.
 _VOLATILE_SUFFIXES = ("_ms", "_utc")
 _VOLATILE_KEYS = {"latency", "latency_ms", "evidence_sha256", "signatures", "definition_sha256"}
+# Written into every folder CSVSE creates. CSVSE clears an existing output folder only if it
+# carries this marker, so a mistyped --out can never delete someone's files.
+OUTPUT_MARKER = ".csvse-output"
 
 
 def _load(path: Path):
@@ -52,6 +55,23 @@ def _stable(obj):
     if isinstance(obj, list):
         return [_stable(v) for v in obj]
     return obj
+
+
+def fresh_output_dir(out: Path) -> Path:
+    """Return `out` as an empty CSVSE output folder (absolute). Refuses to clear anything else."""
+    out = Path(out).resolve()
+    if out.exists():
+        if not out.is_dir():
+            raise SystemExit(f"{out} exists and is not a folder")
+        if (out / OUTPUT_MARKER).exists():
+            shutil.rmtree(out)
+        elif any(out.iterdir()):
+            raise SystemExit(f"refusing to clear {out}: it is not empty and was not made by CSVSE. "
+                             "Choose a new or empty folder for --out.")
+    out.mkdir(parents=True, exist_ok=True)
+    (out / OUTPUT_MARKER).write_text("Made by python -m evaluation csvse; cleared on the next run.\n",
+                                     encoding="utf-8")
+    return out
 
 
 def corpus_name(corpus_id: str) -> str:
@@ -219,10 +239,9 @@ def _count(k: int, n: int) -> dict:
 
 def ablate(corpus: Path = DEFAULT_CORPUS, out: Path | None = None, channels: list[str] | None = None,
            build: bool = False, say=print) -> dict:
-    corpus = Path(corpus)
-    out = Path(out) if out else runs_dir() / "csvse" / "ablation"
-    if out.exists():
-        shutil.rmtree(out)
+    # Absolute paths: the simulator runs with the repository as its working folder.
+    corpus = Path(corpus).resolve()
+    out = fresh_output_dir(Path(out) if out else runs_dir() / "csvse" / "ablation")
     channels = channels or corpus_channels(corpus)
     say(f"CSVSE channel ablation over {corpus.name}: reference run, then {len(channels)} channel(s) removed one at a time")
     code = simulator(["scenarios", str(corpus), str(out / "reference"), "--run-id", "csvse-reference",
@@ -269,9 +288,7 @@ def rollback_drill(out: Path | None = None, build: bool = False, say=print) -> d
     import sqlite3
 
     from . import store
-    out = Path(out) if out else runs_dir() / "csvse" / "rollback-drill"
-    if out.exists():
-        shutil.rmtree(out)
+    out = fresh_output_dir(Path(out) if out else runs_dir() / "csvse" / "rollback-drill")
     code = simulator(["rollback-drill", str(out)], out / "logs" / "rollback-drill.log", build=build)
     receipt_path = out / "rollback_drill.json"
     if not receipt_path.exists():
@@ -284,6 +301,9 @@ def rollback_drill(out: Path | None = None, build: bool = False, say=print) -> d
         checks.append({"check": name, "passed": passed, "detail": detail, "where": "evaluation store"})
 
     db_path = out / "drill_store.db"
+    if not r["passed"] or not all(r[k]["artifact_sha256"] for k in ("known_good", "failed", "restored")):
+        note("store_steps", False, "skipped: the simulator drill failed, so there is no restore to record")
+        return _drill_report(out, code, checks, db_path, r, say)
     with store.connect(db_path) as db:
         good, bad = "drill-model-v3", "drill-model-v4"
         for rid, part, prev in ((good, r["known_good"], None), (bad, r["failed"], good)):
@@ -319,6 +339,10 @@ def rollback_drill(out: Path | None = None, build: bool = False, say=print) -> d
                                             "restored_version": r["restored"]["version"]})
         note("rollback_recorded", [x["rollback_id"] for x in store.rollbacks(db)] == ["drill-rollback"],
              "restored artifact equals the known-good release artifact")
+    return _drill_report(out, code, checks, db_path, r, say)
+
+
+def _drill_report(out: Path, code: int, checks: list[dict], db_path: Path, r: dict, say) -> dict:
     passed = code == 0 and all(c["passed"] for c in checks)
     report = {"check": "csvse_rollback_drill", "evidence_class": EVIDENCE_CLASS, "simulated": True,
               "passed": passed, "checks": checks, "store": str(db_path.name), "limits": r["limits"]}

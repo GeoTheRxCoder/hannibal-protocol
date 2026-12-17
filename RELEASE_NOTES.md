@@ -25,11 +25,22 @@ Windows claim, no new console action.
 ## Fixed
 - The evaluation store accepted a "signed" gate decision with no reviewer, no owner or no release scope. `eval_001.sql`'s checks use `length(x) > 0`, which SQL's three-valued logic passes when `x` is NULL. New triggers in `eval_002.sql` refuse it, in new and existing stores alike.
 
+### Fixed in the slice A review
+A review pass reproduced six faults in the first slice A commit, and fixed each one with a test:
+1. A release's evidence class could be rewritten after it was recorded, so a simulation release could be relabelled as native and piloted. It is now immutable.
+2. A recorded approval could be swapped or removed. It is now fixed once set.
+3. An earlier PASS still allowed promotion after a later BLOCKED re-evaluation. Promotion now needs the latest result on the gate to be PASS.
+4. A draft gate decision could be updated into a "signed" one without approvers. That update is now refused, like the insert.
+5. `csvse ablate` and `csvse rollback-drill` deleted any existing `--out` folder. They now clear only a folder CSVSE made (it carries a `.csvse-output` marker) and refuse anything else.
+6. A relative `--out` path, used from a folder other than the repository, sent the simulator's output into the repository folder. Paths are now made absolute.
+
+The rollback drill also now writes a failing receipt instead of crashing if a bundle does not load. Stores made by the first commit get the corrected rules on their next connection.
+
 ## Found
 Channel ablation on corpus-sim-0.1 covers the 15 scenarios whose ground truth is malicious. Without `etw-kernel-file`, 1 of 15 is detected, against 14 of 15 with every channel. Without `file-hash-probe`, SIM-M003 is lost. No other channel changes a detection. The corpus leans heavily on decoy file access, and corpus 0.2 (R25) should widen it. These are counts on synthetic scenarios, not detection rates.
 
 ## Verified in the build environment (Linux, .NET 10, Python 3.13)
-146 core checks, 11 policy smoke checks, 154 Python tests. A full evaluation run
+146 core checks, 11 policy smoke checks, 159 Python tests. A full evaluation run
 with CSVSE change validation (21 of 21 scenarios unchanged), channel ablation
 and the rollback drill (10 of 10 checks). Two separate harness runs gave
 identical decisions.
