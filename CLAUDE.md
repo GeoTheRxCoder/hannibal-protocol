@@ -65,6 +65,9 @@ python -m evaluation registry-doc --check
 ```
 
 - Build a project before using `--no-build`.
+- Windows PowerShell 5.1 does not escape embedded double quotes in native
+  command arguments. Keep quote characters out of arguments passed to python or
+  dotnet in `.ps1` files. CI runs the launcher under 5.1 on Windows.
 - One-command run plus the console: `./run-simulation.sh` (Linux/macOS) or
   `run-simulation.ps1` (Windows). Run outputs go to `runs/`, or to
   `$HANNIBAL_RUNS_DIR` if set.

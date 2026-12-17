@@ -57,6 +57,14 @@ jobs:
       - run: pwsh deploy/publish.ps1
       - name: Launcher (Windows PowerShell 5.1, as in docs/LOCAL_TEST_SIMULATION.md)
         run: powershell -NoProfile -ExecutionPolicy Bypass -File .\run-simulation.ps1 -NoSuites -NoConsole -Replays 1
+      - name: Show the Windows build record and the G0 draft (expect G0-C2 NOT_MET on Windows Server)
+        if: always()
+        shell: pwsh
+        run: |
+          $run = Get-ChildItem runs -Directory | Where-Object Name -like 'sim-*' | Select-Object -First 1
+          if (-not $run) { Write-Host 'no run directory'; exit 0 }
+          Get-Content (Join-Path $run.FullName 'windows_build.json')
+          .\.venv\Scripts\python.exe -m evaluation gate-draft $run.FullName --gate G0
       - uses: actions/upload-artifact@v4
         with: { name: hannibal-beta-unsigned-ci-build, path: artifacts/ }
       - uses: actions/upload-artifact@v4

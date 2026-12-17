@@ -32,11 +32,16 @@ device. Nothing here is native Windows validation or a protection claim.
 21-scenario corpus (all expectations met, 21/21 deterministic replays). Both
 launchers ran end to end, the PowerShell one under PowerShell 7.6.
 
+## Verified in GitHub CI on Windows Server 2025
+The full solution builds; 143 core checks pass (ML-DSA-65 included).
+`run-simulation.ps1` runs end to end under Windows PowerShell 5.1: full-solution
+build, 21 scenarios, sealed evidence. CI found and fixed a 5.1-only quoting bug
+in the launcher's Python check.
+
 ## Not yet verified
-- Windows 11 build and runtime of the ETW collectors, services, installer and
-  dashboard. GitHub's Windows CI (Windows Server 2025) compiles the solution;
-  Windows 11 evidence comes from `run-simulation.ps1`.
-- `run-simulation.ps1` under Windows PowerShell 5.1.
+- **Windows 11**: build and runtime of the ETW collectors, services, installer
+  and dashboard. Windows Server builds do not count for gate G0-C2; Windows 11
+  evidence comes from running `run-simulation.ps1` on a Windows 11 PC.
 
 ## Not included
 Any effector, cloud features, language model, code signing. The SPEC-001

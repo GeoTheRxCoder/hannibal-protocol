@@ -116,6 +116,8 @@ def _child_env(runs: Path) -> dict:
     env = dict(os.environ)
     env["HANNIBAL_RUNS_DIR"] = str(runs)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["PYTHONUTF8"] = "1"          # the run log is read back as UTF-8, also on Windows
+    env["PYTHONIOENCODING"] = "utf-8"
     return env
 
 

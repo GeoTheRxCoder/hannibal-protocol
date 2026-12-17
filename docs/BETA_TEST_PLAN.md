@@ -36,7 +36,8 @@ with PowerShell 7.6 only; run `Invoke-ScriptAnalyzer deploy` first.
       and writes `runs\<run-id>\windows_build.json` with `succeeded: true` and
       `windows_11_client: true`, including `Hannibal.Windows.Etw`, both services
       and `Hannibal.Desktop` (G0-C2).
-- [ ] `run-simulation.ps1` works under Windows PowerShell 5.1 as well as PowerShell 7.
+- [x] `run-simulation.ps1` works under Windows PowerShell 5.1 (GitHub CI, Windows Server 2025) and PowerShell 7.6 (Linux).
+- [ ] The same on a Windows 11 client, from a normal (non-admin) PowerShell window.
 - [ ] Confirm `Microsoft.Diagnostics.Tracing.TraceEvent` 4.0.0 restores and that `TraceEventSession`, `EnableProvider`, `EventsLost` and `Source.Dynamic` behave as the collectors assume.
 - [ ] The dashboard opens `drill-out\snapshot.json` and renders every panel.
 - [ ] Confirm WPF picks up the embedded fonts (family names `DM Sans 9pt` and `IBM Plex Mono`); check the layout at 100%, 150% and 200% scaling.
