@@ -1,0 +1,68 @@
+# SPEC-001 document register
+
+From 0.7.0 onward this repository is the system of record for Hannibal Protocol.
+A document counts only once it is committed here. Changes come from commits by
+the project's programmers or Claude Code sessions, never from notes held elsewhere.
+
+**How to change a controlled document:** add a new versioned file (do not edit an
+approved one in place), add a row here, say what it supersedes and why, and update
+any registry entry it changes (`evaluation/registry/*.json`, then
+`python -m evaluation registry-doc`). Thresholds and gate definitions must never be
+changed after looking at holdout results (Gathering Results v1.1 §15).
+
+## Specification chapters
+
+| Document | Version | In repo | Status | Notes |
+| --- | --- | --- | --- | --- |
+| Method Part 2 | v0.4 | `docs/METHOD_PART2.md` | Superseded where v0.5 conflicts | |
+| Method Part 2, security-strengthened revision | v0.5 | `docs/METHOD_PART2_REVIEW_V05.md` | In force | v0.5 safety rules still apply |
+| Method Part 2 | v0.6 | **No** | Referenced as an approved dependency of Gathering Results v1.1 | The repo holds v0.4 and the v0.5 revision. The v0.6 changes to Part 2, if any, are missing. The v0.6 *beta implementation* is Method Part 3 v0.6 |
+| Method Part 3, beta implementation | v0.6 | `docs/METHOD_PART3_V06.md` | Implemented in 0.6.0-beta.1 | |
+| Method Part 3 | v0.8 | **No** | Referenced; not available | Defines service identity, IPC, provenance and release boundaries, and the H01–H20 native Windows tests |
+| Implementation | v0.9 | **No** | Referenced; not available | |
+| Milestones | v1.0 | **No** | Referenced; not available | Defines gates G0–G7. The gate registry rebuilds them from v1.1 and marks them *provisional* |
+| Gathering Results | v1.1 | `docs/spec/SPEC-001_GATHERING_RESULTS_v1.1.md` | Proposed for approval | Imported verbatim. The evaluation baseline for 0.7.0 |
+| Gathering Results templates | v1.1 | `evaluation/templates/` | Proposed with v1.1 | Imported unchanged: metric catalog, scenario results CSV, run manifest, gate decision record |
+| Evaluation increment (this build) | v0.7 | `docs/EVALUATION_V07.md` | Simulation beta | What 0.7.0 built against Gathering Results v1.1, decisions and gaps |
+| Gate and metric registry | 1 | `evaluation/registry/`, `docs/GATE_REGISTRY.md` (generated) | Draft | Machine-readable G0–G7, CR track, M001–M014, H01–H20 slots |
+| Design metaphor model | 0.6.0-beta.1 | `docs/DESIGN_METAPHOR_MODEL.md` | Design reference | |
+| Research note: LANCE (IEEE TMLCN 2026) | 1 | `docs/RESEARCH_LANCE_2026.md` | Advisory | The paper itself is not committed (copyright). Cited by DOI |
+
+## Missing inputs: what is blocked until they arrive
+
+The design-framework file supplied in December 2026 held only links to private
+chat conversations, which cannot be read from the repository or a build machine.
+Until the text of those documents is committed here:
+
+1. **Gate definitions are provisional.** G0–G5 criteria and all gate
+   prerequisites are rebuilt from Gathering Results v1.1. Each one says where it
+   came from (`definition_source`) and is marked `provisional: true`. G6 and G7
+   follow v1.1 §8 as written.
+2. **The H01–H20 tests have IDs only.** Their definitions are in Method Part 3
+   v0.8 / Milestones v1.0. The registry lists the areas v1.1 §5.1 says they cover.
+3. **The "CSVSE recommendation"** that the design framework mentions has no
+   text in the repository and is not used.
+4. **Metric IDs M010–M014 are provisional.** v1.1 names these measurements but
+   gives them no ID.
+
+To close this, commit the documents' text (Markdown is best) under
+`docs/spec/source/`, then reconcile `evaluation/registry/gates.json` against them
+in a separate, reviewed commit. **The repository is public:** remove personal
+details, private links and anything confidential before committing.
+
+## Open questions for the product owner
+
+1. **Gate decision vocabulary.** The gate decision template uses `PASS / BLOCKED /
+   CONDITIONAL_GO_WITH_REDUCED_SCOPE`. Gathering Results v1.1 §8.1–8.2 states the
+   G6 and G7 outcomes as `GO / CONDITIONAL_GO_WITH_REDUCED_SCOPE / NO_GO`. The
+   tooling and the evaluation store follow the template and read `PASS` as `GO`
+   and `BLOCKED` as `NO_GO`. Confirm, or set one vocabulary in v1.2.
+2. **Which documents define G0–G5 and H01–H20.** See *Missing inputs* above.
+
+## External references (not stored here)
+
+| Reference | Use |
+| --- | --- |
+| Y.-D. Lin et al., "LLM-Driven Alert Correlation and Lifecycle Prediction With Threat Intelligence for Attack Forensics" (LANCE), *IEEE Trans. Machine Learning in Communications and Networking*, 2026, DOI 10.1109/TMLCN.2026.3736372 | Research advice; see `docs/RESEARCH_LANCE_2026.md` |
+| MITRE ATT&CK Enterprise (STIX 2.1), downloaded at run time to `.cache/` | Local knowledge graph and lifecycle hypotheses. Not committed; MITRE ATT&CK Terms of Use apply |
+| NIST, AMTSO and FIPS references | Listed in Gathering Results v1.1 §14 |

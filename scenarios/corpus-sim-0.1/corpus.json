@@ -1,0 +1,29 @@
+{
+  "corpus_id": "corpus-sim-0.1",
+  "spec": "SPEC-001 Gathering Results v1.1",
+  "evidence_class": "engineering_simulation",
+  "description": "Frozen synthetic scenario corpus run through the real Core runtime, trusted ingestor, Overwatch policy and simulation broker. Engineering evidence only (spec \u00a71.1). Change a scenario only by issuing a new corpus version (spec \u00a77.1).",
+  "scenarios": [
+    "SIM-B001.json",
+    "SIM-B002.json",
+    "SIM-B003.json",
+    "SIM-B004.json",
+    "SIM-B005.json",
+    "SIM-M001.json",
+    "SIM-M002.json",
+    "SIM-M003.json",
+    "SIM-M004.json",
+    "SIM-N001.json",
+    "SIM-N002.json",
+    "SIM-N003.json",
+    "SIM-N004.json",
+    "SIM-N005.json",
+    "SIM-N006.json",
+    "SIM-N007.json",
+    "SIM-N008.json",
+    "SIM-N009.json",
+    "SIM-T001.json",
+    "SIM-T002.json",
+    "SIM-U001.json"
+  ]
+}

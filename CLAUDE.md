@@ -1,0 +1,93 @@
+# Hannibal Protocol: working rules for Claude Code
+
+Hannibal Protocol is a local-first, multi-agent endpoint-security package for
+Windows 11 (GneissLife Innovations, GPL-3.0). Current build: **0.7.0-beta.1,
+simulation beta**. The repository is **public** and is the **system of record**:
+specifications, decisions and results count only once they are committed here.
+
+## Safety and honesty rules (do not relax)
+
+1. **Simulation only.** The Containment Broker has **no effector**. Do not add
+   code that blocks network traffic, moves or deletes files, terminates
+   processes or changes firewall/Defender settings unless an approved,
+   versioned spec explicitly authorises that capability for an enforcing
+   build. Process termination stays disabled.
+2. **A simulated action is never prevention** (Gathering Results v1.1 §13). Never
+   record `prevented` or `hannibal_prevented=true` for an
+   `engineering_simulation` run, and never describe simulation results as
+   protection.
+3. **Engineering evidence is not Windows validation.** Label every result with
+   its evidence class (`engineering_simulation`, `native_windows_build`,
+   `native_windows_vm`, `native_windows_physical`). Linux/CI results never
+   satisfy a criterion that needs native Windows evidence. A Windows Server
+   build is not Windows 11 evidence.
+4. **No protection or detection-rate claims** from the synthetic corpus. Report
+   counts with Wilson intervals, and list exclusions.
+5. **Tooling drafts; people decide.** Gate decisions are drafts until a named
+   independent reviewer and the product owner sign them. Never fill in
+   reviewer, owner, signature or release-scope fields, and never propose
+   `CONDITIONAL_GO_WITH_REDUCED_SCOPE` from code.
+6. **The UI has no command channel** to installed services (Method Part 3 v0.6
+   decision 2). The Lab Console binds to 127.0.0.1, checks the Host header,
+   needs its per-launch token on POST, and runs only its fixed allowlisted action.
+   Keep it that way.
+7. **No language model with authority.** The lifecycle view and any future
+   model output are labelled hypotheses with no policy, ladder or action input
+   (v0.6 decision 9; `docs/RESEARCH_LANCE_2026.md` §4).
+8. **Public repository hygiene.** Never commit `runs/`, `evidence-store/`,
+   `.cache/` (ATT&CK data), `.venv/`, signing keys, personal details, private chat
+   links or copyrighted papers. Cite papers by DOI.
+
+## Changing the specification
+
+- Add a new versioned file; do not edit an approved document in place. Record
+  it in `docs/DOCUMENT_REGISTER.md`.
+- Gate and metric definitions live in `evaluation/registry/*.json`. After any
+  change, run `python -m evaluation registry-doc` (CI checks it with `--check`).
+  State the reason, and never change a threshold after looking at holdout results.
+- Items not backed by a committed source document stay `provisional: true` with a
+  `definition_source`.
+- Corpus changes get a new corpus ID (`scenarios/corpus-sim-0.2`, …) rather than
+  silently editing a corpus that existing runs reference.
+
+## Build and test
+
+```
+pip install -r ml/requirements.txt -r evaluation/requirements.txt pytest cryptography
+python -m pytest -q tests/python
+dotnet run --project tests/Hannibal.Core.Tests -c Release
+dotnet run --project tests/Hannibal.SmokeTests -c Release
+dotnet run --project src/Hannibal.Simulator -c Release -- drill-out
+dotnet build src/Hannibal.Windows -c Release        # type-checks the Windows layer on Linux
+python -m evaluation run --no-suites                # corpus, metrics, gate drafts, sealed evidence
+python -m evaluation validate --corpus scenarios/corpus-sim-0.1
+python -m evaluation registry-doc --check
+```
+
+- Build a project before using `--no-build`.
+- One-command run plus the console: `./run-simulation.sh` (Linux/macOS) or
+  `run-simulation.ps1` (Windows). Run outputs go to `runs/`, or to
+  `$HANNIBAL_RUNS_DIR` if set.
+- To run the console: `python -m console.server --port 8765 --no-browser`.
+  Stop it when done.
+- The `hannibal-simulation` skill (`.claude/skills/`) has the full run procedure.
+
+## Where things are
+
+| Path | What |
+| --- | --- |
+| `src/Hannibal.Core` | Journal, trusted ingestion, seven agents, ladder, decoys, simulation broker, snapshot |
+| `src/Hannibal.Simulator` | Drill and the scenario harness (`scenarios <corpus> <out>`) |
+| `scenarios/` | Declarative scenario corpora |
+| `evaluation/` | SPEC-001 evaluation package (metrics, gates, evidence, store, orchestrator, registry) |
+| `console/` | Lab Console (stdlib server + vanilla web UI) |
+| `kg/` | ATT&CK knowledge graph and the CTI lifecycle view |
+| `ml/` | ModelLab: detector comparison and shadow-promotion gate |
+| `docs/spec/` | SPEC-001 chapters (verbatim) |
+| `docs/DOCUMENT_REGISTER.md` | Which spec documents exist; open questions |
+
+## Commit conventions
+
+- Work on a feature branch; do not push to `main` without the owner's approval.
+- Keep commit messages factual: what changed and what was verified. Say what was
+  *not* verified (for example "not run on Windows").

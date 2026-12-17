@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hannibal-protocol.local/schemas/gate_decision.schema.json",
+  "title": "Gate decision record (SPEC-001 GR v1.1 \u00a79, gate_decision_template.md)",
+  "type": "object",
+  "required": [
+    "decision_id",
+    "gate_id",
+    "record_kind",
+    "status",
+    "evidence_manifest_sha256",
+    "unresolved_findings",
+    "independent_reviewer",
+    "product_owner",
+    "signed_utc",
+    "release_scope",
+    "criteria"
+  ],
+  "properties": {
+    "decision_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "gate_id": {
+      "type": "string",
+      "pattern": "^(G[0-9]|CR)$"
+    },
+    "record_kind": {
+      "enum": [
+        "draft",
+        "signed"
+      ]
+    },
+    "status": {
+      "enum": [
+        "PASS",
+        "BLOCKED",
+        "CONDITIONAL_GO_WITH_REDUCED_SCOPE"
+      ]
+    },
+    "evidence_manifest_sha256": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "unresolved_findings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "independent_reviewer": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "product_owner": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "signed_utc": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "release_scope": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "criteria": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "criterion_id",
+          "status"
+        ],
+        "properties": {
+          "criterion_id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "MET",
+              "NOT_MET",
+              "NOT_EVALUATED",
+              "EVIDENCE_CLASS_INSUFFICIENT"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "record_kind": {
+            "const": "draft"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "independent_reviewer": {
+            "const": null
+          },
+          "product_owner": {
+            "const": null
+          },
+          "signed_utc": {
+            "const": null
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "record_kind": {
+            "const": "signed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "independent_reviewer": {
+            "type": "string",
+            "minLength": 1
+          },
+          "product_owner": {
+            "type": "string",
+            "minLength": 1
+          },
+          "signed_utc": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  ]
+}

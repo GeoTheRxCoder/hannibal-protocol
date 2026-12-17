@@ -1,7 +1,15 @@
-# Hannibal Protocol 0.6.0-beta.1 — Beta Test Plan
+# Hannibal Protocol 0.7.0-beta.1 — Beta Test Plan
 
 Run everything on a dedicated Windows 11 VM with a snapshot. No production
 credentials. Nothing here authorises enforcing mode.
+
+Evidence rules come from SPEC-001 Gathering Results v1.1 (`docs/spec/`). Record
+every native test session as an evaluation run so it is sealed and can feed a
+gate draft:
+`python -m evaluation new-run <run-id> --evidence-class native_windows_vm`
+(or `native_windows_physical`). Fill in the scaffolded manifest and results CSV,
+then `python -m evaluation seal <run-id>` and `python -m evaluation compute <run-id>`.
+Gate criteria and the evidence each accepts are listed in `docs/GATE_REGISTRY.md`.
 
 ## 1. Automated suites (must pass before any publish)
 
@@ -9,18 +17,26 @@ credentials. Nothing here authorises enforcing mode.
 | --- | --- | --- |
 | Core runtime (C#) | `dotnet run --project tests/Hannibal.Core.Tests` | 142 checks |
 | Policy smoke (C#) | `dotnet run --project tests/Hannibal.SmokeTests` | 11 checks |
-| Python (schema, SQL catalogue, ML, graph, signing, KG) | `python -m pytest -q tests/python` | 75 tests |
+| Python (schema, SQL catalogue, ML, graph, signing, KG, evaluation, console, lifecycle) | `python -m pytest -q tests/python` | 133 tests |
 | Drill | `dotnet run --project src/Hannibal.Simulator -- drill-out` | completes; both audit chains intact |
+| Scenario corpus | `python -m evaluation run` (runs all of the above too) | 21 scenarios, all expectations met; M006 9/9; 0 unexplained gaps |
+
+`run-simulation.ps1` runs all of these in one step (see `docs/LOCAL_TEST_SIMULATION.md`).
 
 On Windows the core suite also exercises ML-DSA-65 signing, which this build's
 authoring environment could not run.
 
-## 2. Build validation on Windows (not yet performed)
+## 2. Build validation on Windows 11 (gate G0)
 
-The PowerShell scripts were checked for structure only; run `Invoke-ScriptAnalyzer deploy` first.
+GitHub's Windows CI (Windows Server 2025) already compiles the full solution;
+that does not count as Windows 11 evidence. The `deploy/` scripts were parsed
+with PowerShell 7.6 only; run `Invoke-ScriptAnalyzer deploy` first.
 
-- [ ] `dotnet build HannibalProtocol.sln -c Release` succeeds, including
-      `Hannibal.Windows.Etw`, both services and `Hannibal.Desktop`.
+- [ ] `run-simulation.ps1` on a Windows 11 client builds `HannibalProtocol.sln`
+      and writes `runs\<run-id>\windows_build.json` with `succeeded: true` and
+      `windows_11_client: true`, including `Hannibal.Windows.Etw`, both services
+      and `Hannibal.Desktop` (G0-C2).
+- [ ] `run-simulation.ps1` works under Windows PowerShell 5.1 as well as PowerShell 7.
 - [ ] Confirm `Microsoft.Diagnostics.Tracing.TraceEvent` 4.0.0 restores and that `TraceEventSession`, `EnableProvider`, `EventsLost` and `Source.Dynamic` behave as the collectors assume.
 - [ ] The dashboard opens `drill-out\snapshot.json` and renders every panel.
 - [ ] Confirm WPF picks up the embedded fonts (family names `DM Sans 9pt` and `IBM Plex Mono`); check the layout at 100%, 150% and 200% scaling.
@@ -73,11 +89,29 @@ For each provider in `EtwCollectors.cs`:
 - [ ] Atomic Red Team persistence tests for Run keys (T1547.001), in the VM only:
       record which axes produced observations.
 
-## 8. False-positive soak
+## 8. Monitoring soak (G6) and containment pilot (G7)
 
-At least 14 days on at least 10 consenting machines with ordinary use
-(installs and updates, games, developer tools, low-end hardware). Report false
-alert **episodes** per endpoint-week, not per window. The proposed gate is ≤ 1.
+Gathering Results v1.1 replaces the earlier single 14-day soak with two stages:
+
+- **G6 monitoring soak: 7 days** on the nominated opt-in cohort (at least 10
+  consenting machines with ordinary use: installs and updates, games, developer
+  tools, low-end hardware). Monitoring only. Report false-alert **episodes**
+  per endpoint-week (deduplication rule `DEDUP-1`, provisional: same endpoint, root entity
+  and detection family in a rolling 24 h window), with the upper confidence
+  bound. The target is ≤ 1 episode per endpoint-week (M005). Record user
+  feedback in `pilot_feedback`.
+- **G7 restricted containment pilot: 14 days**, with daily safety monitoring.
+  One containment capability enabled at a time. This needs an effector, which
+  this beta does not have, so it is not part of the 0.7 beta.
+- **Stop conditions (§8.3)** apply to both: unauthorized or out-of-scope
+  containment, unexplained file loss, broker authentication failure,
+  Defender/Firewall harm, update-signature failure, **hidden telemetry loss or a
+  misleading clean status**, privacy leakage, or an unsafe crash loop. Stop,
+  preserve evidence and notify the owner.
+
+ML promotion during the soak follows §4.2. The lower 95% bound of the paired
+recall difference must be ≥ −2 pp, with data from ≥ 3 cohorts and ≥ 300 benign
+endpoint-days (`ml/shadow_gate.py`). No live malware is used in the soak or the pilot.
 
 ## 9. Exit criteria for an enforcing pilot (not part of this beta)
 

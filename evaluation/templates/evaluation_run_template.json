@@ -1,0 +1,23 @@
+{
+  "run_id": "UUID",
+  "spec_version": "1.1",
+  "source_commit": "git-commit",
+  "build_sha256": "sha256",
+  "windows_edition": "Windows 11 Pro",
+  "windows_build": "build-number",
+  "defender_version": "version",
+  "feature_flags": {
+    "containment_enabled": false,
+    "firewall_effects_enabled": false,
+    "quarantine_enabled": false,
+    "cloud_enabled": false
+  },
+  "model_id": "model-version-or-null",
+  "policy_version": "policy-version",
+  "scenario_corpus_id": "corpus-version",
+  "test_harness_version": "version",
+  "started_utc": "ISO-8601",
+  "ended_utc": "ISO-8601",
+  "reviewer_ids": [],
+  "evidence_manifest_sha256": "sha256"
+}

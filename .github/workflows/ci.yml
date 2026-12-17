@@ -3,25 +3,45 @@ on: [push, pull_request]
 permissions: { contents: read }
 jobs:
   portable:
-    # Everything that is platform-neutral: core runtime, tests, drill, Python tools.
+    # Everything that is platform-neutral: core runtime, tests, drill, Python tools, evaluation.
     runs-on: ubuntu-24.04
+    env:
+      HANNIBAL_RUNS_DIR: ${{ github.workspace }}/runs
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: '10.0.x' }
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
-      - run: pip install -r ml/requirements.txt pytest cryptography
+      - run: pip install -r ml/requirements.txt -r evaluation/requirements.txt pytest cryptography
       - run: python -m pytest -q tests/python
       - run: dotnet run --project tests/Hannibal.Core.Tests -c Release
       - run: dotnet run --project tests/Hannibal.SmokeTests -c Release
       - run: dotnet run --project src/Hannibal.Simulator -c Release -- drill-out
       - run: dotnet build src/Hannibal.Windows -c Release   # type-checks the Windows layer
+      # SPEC-001 evaluation: registry document in sync, corpus valid, then a full sealed run.
+      # Engineering simulation evidence only; gate outputs are drafts.
+      - run: python -m evaluation registry-doc --check
+      - run: python -m evaluation validate --corpus scenarios/corpus-sim-0.1
+      - run: python -m evaluation run --no-suites --run-id ci-${{ github.run_id }}-${{ github.run_attempt }}
+      - run: python -m evaluation verify ci-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v4
         with: { name: drill-snapshot, path: drill-out/snapshot.json }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evaluation-run-linux
+          path: |
+            runs/ci-*/derived/
+            runs/ci-*/run_manifest.json
+            runs/ci-*/status.json
+            runs/ci-*/logs/
+          if-no-files-found: warn
 
   windows:
-    # Builds the Windows-only projects (ETW collectors, services, WPF dashboard).
+    # Builds the Windows-only projects (ETW collectors, services, WPF dashboard) and
+    # exercises run-simulation.ps1 under Windows PowerShell 5.1.
+    # windows-2025 is Windows SERVER: its build record does not satisfy G0-C2 (Windows 11).
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v4
@@ -35,5 +55,18 @@ jobs:
       - run: dotnet build HannibalProtocol.sln -c Release
       - run: dotnet run --project tests/Hannibal.Core.Tests -c Release
       - run: pwsh deploy/publish.ps1
+      - name: Launcher (Windows PowerShell 5.1, as in docs/LOCAL_TEST_SIMULATION.md)
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\run-simulation.ps1 -NoSuites -NoConsole -Replays 1
       - uses: actions/upload-artifact@v4
         with: { name: hannibal-beta-unsigned-ci-build, path: artifacts/ }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evaluation-run-windows
+          path: |
+            runs/*/derived/
+            runs/*/run_manifest.json
+            runs/*/windows_build.json
+            runs/*/status.json
+            runs/*/logs/
+          if-no-files-found: warn

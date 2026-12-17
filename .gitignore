@@ -9,3 +9,8 @@ ci-signing/
 drill-out/
 hannibal-drill/
 deploy/trust/trust-root.json
+# Local simulation outputs (run-simulation.ps1 / run-simulation.sh)
+.venv/
+runs/
+evidence-store/
+.cache/

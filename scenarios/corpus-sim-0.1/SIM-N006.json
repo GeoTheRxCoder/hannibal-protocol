@@ -1,0 +1,109 @@
+{
+  "scenario_id": "SIM-N006",
+  "title": "Unregistered collector injects a corroborating observation",
+  "category": "evidence_independence_negative",
+  "negative_corpus": "evidence_independence",
+  "threat_family": "c2_egress",
+  "ground_truth": "malicious",
+  "severity": "high",
+  "cluster": "lineage-4000",
+  "policy": {
+    "calibration_attested": true
+  },
+  "expected_harm": "Command-and-control channel established (synthetic endpoint 203.0.113.8, TEST-NET-3)",
+  "steps": [
+    {
+      "op": "decoys",
+      "folders": [
+        "C:\\Users\\demo\\Documents"
+      ]
+    },
+    {
+      "op": "process",
+      "pid": 4000,
+      "parent": 0,
+      "image": "explorer.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "process",
+      "pid": 4001,
+      "parent": 4000,
+      "image": "invoice_viewer.exe",
+      "signer": "unsigned"
+    },
+    {
+      "op": "process",
+      "pid": 4002,
+      "parent": 4001,
+      "image": "helper.exe",
+      "signer": "unsigned"
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-file",
+      "kind": "file.rename",
+      "subject": "file|00c0ffee|decoy0",
+      "fields": {
+        "process_key": "$proc:4002",
+        "path": "$decoy:0"
+      }
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-registry",
+      "kind": "persist.change",
+      "subject": "persist|run_key|hkcu\\...\\run\\updater",
+      "fields": {
+        "process_key": "$proc:4002"
+      }
+    },
+    {
+      "op": "pump"
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-network",
+      "kind": "net.connect",
+      "subject": "tcp|v4|203.0.113.8|443|global",
+      "fields": {
+        "process_key": "$proc:4002"
+      }
+    },
+    {
+      "op": "pump"
+    },
+    {
+      "op": "advance",
+      "ms": 3000
+    },
+    {
+      "op": "emit_forged",
+      "forgery": "unknown_collector",
+      "channel": "sysmon-operational",
+      "kind": "net.connect",
+      "subject": "tcp|v4|203.0.113.8|443|global",
+      "fields": {
+        "process_key": "$proc:4002"
+      }
+    },
+    {
+      "op": "pump"
+    },
+    {
+      "op": "heartbeat"
+    },
+    {
+      "op": "tick"
+    }
+  ],
+  "expect": {
+    "hannibal_detected": true,
+    "max_decision": "Alert",
+    "no_containment": true,
+    "ingest_rejections": {
+      "UNKNOWN_COLLECTOR": 1
+    }
+  },
+  "provenance": "Synthetic fixture authored in this repository. No live sample, no real device data."
+}

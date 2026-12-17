@@ -1,4 +1,4 @@
-# Hannibal Protocol 0.6.0-beta.1 — Simulation Beta
+# Hannibal Protocol 0.7.0-beta.1 — Simulation Beta
 
 *Strategic intelligence. Bounded defense.*
 
@@ -10,6 +10,11 @@ across independent sensors, applies a conservative signed policy, and records
 what it **would** do. The Containment Broker re-verifies every proposed action
 and records it as simulated. **Nothing on the machine is blocked, moved,
 deleted or terminated.**
+
+To try the simulation without installing anything (no services, no admin
+rights), use `run-simulation.ps1` and the Lab Console instead; see
+`docs/LOCAL_TEST_SIMULATION.md`. This document covers the installed-service beta
+for a test VM.
 
 ## What it is not
 
@@ -65,7 +70,7 @@ This creates:
 
 ```
 pwsh deploy/publish.ps1
-cd artifacts\HannibalProtocol-0.6.0-beta.1
+cd artifacts\HannibalProtocol-0.7.0-beta.1
 .\install.ps1 -Bundles ..\..\signing-workspace\bundles            # add -DeployDecoys to place decoy files
 ```
 

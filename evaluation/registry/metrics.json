@@ -1,0 +1,161 @@
+{
+  "registry": "SPEC-001 metric registry",
+  "spec_version": "1.1",
+  "note": "M001-M009 are copied verbatim from the approved metric catalog. M010-M014 name measurements the spec asks for without assigning an ID; their IDs are provisional until the owner confirms them.",
+  "metrics": [
+    {
+      "metric_id": "M001",
+      "metric_name": "Eligible event assessment latency",
+      "target_or_rule": "95% of eligible controlled events <= 5 seconds",
+      "gate": "G6",
+      "data_source": "Sensor/Core/Overwatch",
+      "cadence": "Per run",
+      "owner": "Telemetry lead",
+      "source": "SPEC-001 Gathering Results v1.1, metric_catalog.csv",
+      "provisional": false
+    },
+    {
+      "metric_id": "M002",
+      "metric_name": "Event completeness",
+      "target_or_rule": "Expected vs received event IDs; missing events explicitly reported",
+      "gate": "G1/G6",
+      "data_source": "Harness + Sensor",
+      "cadence": "Per run",
+      "owner": "Telemetry lead",
+      "source": "SPEC-001 Gathering Results v1.1, metric_catalog.csv",
+      "provisional": false
+    },
+    {
+      "metric_id": "M003",
+      "metric_name": "Idle CPU",
+      "target_or_rule": "Average < 5% on declared reference device",
+      "gate": "G6",
+      "data_source": "Windows performance counters",
+      "cadence": "Per benchmark",
+      "owner": "QA lead",
+      "source": "SPEC-001 Gathering Results v1.1, metric_catalog.csv",
+      "provisional": false
+    },
+    {
+      "metric_id": "M004",
+      "metric_name": "Steady working set",
+      "target_or_rule": "< 600 MB on declared reference device",
+      "gate": "G6",
+      "data_source": "Process performance counters",
+      "cadence": "Per benchmark",
+      "owner": "QA lead",
+      "source": "SPEC-001 Gathering Results v1.1, metric_catalog.csv",
+      "provisional": false
+    },
+    {
+      "metric_id": "M005",
+      "metric_name": "False-alert episodes",
+      "target_or_rule": "Research target <= 1 per endpoint-week; report upper confidence bound",
+      "gate": "G6",
+      "data_source": "Adjudicated incidents + exposure time",
+      "cadence": "Weekly",
+      "owner": "Detection lead",
+      "source": "SPEC-001 Gathering Results v1.1, metric_catalog.csv",
+      "provisional": false
+    },
+    {
+      "metric_id": "M006",
+      "metric_name": "Evidence independence negative corpus",
+      "target_or_rule": "100% rejected or downgraded",
+      "gate": "G2",
+      "data_source": "Evidence ancestry tests",
+      "cadence": "Per build",
+      "owner": "Core/security lead",
+      "source": "SPEC-001 Gathering Results v1.1, metric_catalog.csv",
+      "provisional": false
+    },
+    {
+      "metric_id": "M007",
+      "metric_name": "Containment safety",
+      "target_or_rule": "Zero observed unauthorized actions in defined test matrix",
+      "gate": "G7",
+      "data_source": "Broker audit + independent harness",
+      "cadence": "Daily during pilot",
+      "owner": "Security lead",
+      "source": "SPEC-001 Gathering Results v1.1, metric_catalog.csv",
+      "provisional": false
+    },
+    {
+      "metric_id": "M008",
+      "metric_name": "Quarantine reconciliation",
+      "target_or_rule": "Zero unexplained original/vault losses in defined tests",
+      "gate": "G4/G7",
+      "data_source": "Vault journal + filesystem state",
+      "cadence": "Per test/pilot",
+      "owner": "Filesystem/crypto lead",
+      "source": "SPEC-001 Gathering Results v1.1, metric_catalog.csv",
+      "provisional": false
+    },
+    {
+      "metric_id": "M009",
+      "metric_name": "PQC inventory coverage",
+      "target_or_rule": "100% of Hannibal-controlled crypto dependencies inventoried before readiness claim",
+      "gate": "Crypto readiness",
+      "data_source": "SBOM + crypto inventory",
+      "cadence": "Quarterly/release",
+      "owner": "Release security lead",
+      "source": "SPEC-001 Gathering Results v1.1, metric_catalog.csv",
+      "provisional": false
+    },
+    {
+      "metric_id": "M010",
+      "metric_name": "Deterministic replay consistency",
+      "target_or_rule": "100% of scenarios replay to the same decisions where deterministic behaviour is specified",
+      "gate": "G2",
+      "data_source": "Scenario harness replays",
+      "cadence": "Per build",
+      "owner": "Core/security lead",
+      "source": "SPEC-001 Gathering Results v1.1 \u00a74.4 (deterministic replay consistency); metric ID assigned in this repository",
+      "provisional": true
+    },
+    {
+      "metric_id": "M011",
+      "metric_name": "Findings with complete origin references",
+      "target_or_rule": "100% of findings and claims carry raw root references and timestamps",
+      "gate": "G2",
+      "data_source": "Scenario harness evidence",
+      "cadence": "Per build",
+      "owner": "Core/security lead",
+      "source": "SPEC-001 Gathering Results v1.1 \u00a74.4 (complete origin references and timestamps); metric ID assigned in this repository",
+      "provisional": true
+    },
+    {
+      "metric_id": "M012",
+      "metric_name": "Missing-telemetry visibility",
+      "target_or_rule": "100% of missing or lossy telemetry cases show degraded status; no false clean state",
+      "gate": "G1/G6",
+      "data_source": "Scenario harness + agent heartbeats",
+      "cadence": "Per build",
+      "owner": "Telemetry lead",
+      "source": "SPEC-001 Gathering Results v1.1 \u00a76 (agent health), \u00a78.1, \u00a78.3; metric ID assigned in this repository",
+      "provisional": true
+    },
+    {
+      "metric_id": "M013",
+      "metric_name": "Detection recall by threat family",
+      "target_or_rule": "Report TP/(TP+FN) per family with counts and 95% Wilson interval; no single overall number without the distribution",
+      "gate": "Report",
+      "data_source": "Labelled scenario corpus",
+      "cadence": "Per run",
+      "owner": "Detection lead",
+      "source": "SPEC-001 Gathering Results v1.1 \u00a74.2; metric ID assigned in this repository",
+      "provisional": true
+    },
+    {
+      "metric_id": "M014",
+      "metric_name": "Benign corpus correctness",
+      "target_or_rule": "Report benign_correct / valid benign scenarios with 95% Wilson interval, by family",
+      "gate": "Report",
+      "data_source": "Labelled scenario corpus",
+      "cadence": "Per run",
+      "owner": "Detection lead",
+      "source": "SPEC-001 Gathering Results v1.1 \u00a74.1, \u00a74.3; metric ID assigned in this repository",
+      "provisional": true
+    }
+  ]
+}

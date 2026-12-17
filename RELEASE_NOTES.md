@@ -1,3 +1,50 @@
+# Hannibal Protocol 0.7.0-beta.1 — release notes (17 Dec 2026)
+
+**Evaluation increment, still a simulation beta.** Implements the tooling that
+SPEC-001 *Gathering Results* v1.1 asks for: result schemas, a milestone evidence
+repository and an evaluation dashboard. No containment action changes the
+device. Nothing here is native Windows validation or a protection claim.
+
+## New
+- SPEC-001 Gathering Results v1.1 and its templates in the repository, with a document register (`docs/DOCUMENT_REGISTER.md`).
+- Scenario harness (`HannibalSimulator scenarios`) and a 21-scenario corpus: benign, malicious, evidence-independence negatives, telemetry negatives and an ambiguous case.
+- `evaluation/` package:
+  - §4.2 outcome taxonomy and Wilson intervals; Garwood bound for false-alert episodes.
+  - Metrics M001–M014, each labelled measured, engineering-only or not measured.
+  - Draft gate decisions for G0–G7 and the CR track.
+  - SHA-256 evidence sealing and verification, and per-gate evidence bundles.
+  - JSON Schemas and the `db/eval_001.sql` evaluation store.
+  - A one-command run orchestrator (`python -m evaluation run`).
+- Gate and metric registry (`evaluation/registry/`, `docs/GATE_REGISTRY.md`). Definitions not yet backed by a committed source document are marked provisional.
+- ModelLab promotion follows §4.2: the paired recall difference must have a lower 95% bound of at least −2 pp. Data-sufficiency minimums are enforced (≥ 3 cohorts, ≥ 300 benign endpoint-days).
+- Deterministic CTI lifecycle view (`kg/lifecycle.py`). It reads the tactic order from the ATT&CK v20 matrix (Stealth, Defense Impairment) and is evaluated against held-out groups and baselines. Hypothesis only.
+- **Lab Console** (`console/`): local web UI for runs, results, gates, telemetry, lifecycle and run history. Loopback only, token-protected, one fixed action.
+- One-command launchers: `run-simulation.ps1` (Windows) and `run-simulation.sh`.
+- Research note on LANCE (IEEE TMLCN 2026): `docs/RESEARCH_LANCE_2026.md`.
+- `CLAUDE.md` and the `hannibal-simulation` Claude Code skill: standing rules and run steps for future sessions.
+
+## Changed
+- The status snapshot takes its version from the build instead of a hard-coded string.
+- Beta test plan: the 14-day soak is replaced by the v1.1 split, a 7-day G6 monitoring soak and a 14-day G7 containment pilot.
+
+## Verified in the build environment (Linux, .NET 10.0.116, Python 3.13)
+142 core checks, 11 policy smoke checks, 133 Python tests, synthetic drill,
+21-scenario corpus (all expectations met, 21/21 deterministic replays). Both
+launchers ran end to end, the PowerShell one under PowerShell 7.6.
+
+## Not yet verified
+- Windows 11 build and runtime of the ETW collectors, services, installer and
+  dashboard. GitHub's Windows CI (Windows Server 2025) compiles the solution;
+  Windows 11 evidence comes from `run-simulation.ps1`.
+- `run-simulation.ps1` under Windows PowerShell 5.1.
+
+## Not included
+Any effector, cloud features, language model, code signing. The SPEC-001
+documents Method Part 3 v0.8, Implementation v0.9 and Milestones v1.0 are not
+in the repository yet.
+
+---
+
 # Hannibal Protocol 0.6.0-beta.1 — release notes (14 Nov 2026)
 
 **Simulation beta for Windows 11 test machines.** No containment action changes

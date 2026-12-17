@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Installs the Hannibal Protocol 0.6.0-beta.1 (SIMULATION) on a Windows 11 TEST machine.
+  Installs the Hannibal Protocol 0.7.0-beta.1 (SIMULATION) on a Windows 11 TEST machine.
 .DESCRIPTION
   Run from an elevated PowerShell inside the folder produced by publish.ps1.
   - Installs two services: HannibalBroker (LocalSystem, simulation only - it has no
@@ -24,7 +24,7 @@ $here = $PSScriptRoot
 $data = Join-Path $env:ProgramData 'Hannibal'
 $coreAcct = 'NT SERVICE\HannibalCore'
 
-Write-Host "Hannibal Protocol 0.6.0-beta.1 - SIMULATION build. No containment action changes this machine."
+Write-Host "Hannibal Protocol 0.7.0-beta.1 - SIMULATION build. No containment action changes this machine."
 
 # 1. Program files (read-only for services).
 New-Item -ItemType Directory -Force $InstallDir | Out-Null

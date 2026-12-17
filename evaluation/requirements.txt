@@ -1,0 +1,2 @@
+# Evaluation package. scipy comes with scikit-learn (ml/requirements.txt).
+jsonschema>=4.20,<5

@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Hannibal.Contracts;
@@ -36,8 +37,14 @@ public sealed record StatusSnapshot(
 
     public string ToJson() => JsonSerializer.Serialize(this, Json);
 
-    public static StatusSnapshot Build(CoreRuntime rt, long nowMs, string version = "0.6.0-beta.1")
+    /// <summary>Product version from Directory.Build.props (informational version, without the commit suffix).</summary>
+    public static readonly string ProductVersion =
+        (typeof(StatusSnapshot).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+         ?? "unknown").Split('+')[0];
+
+    public static StatusSnapshot Build(CoreRuntime rt, long nowMs, string? version = null)
     {
+        version ??= ProductVersion;
         var store = rt.Store;
         string dev = rt.Options.DeviceId;
         var agents = store.ListHeartbeats().Select(r =>

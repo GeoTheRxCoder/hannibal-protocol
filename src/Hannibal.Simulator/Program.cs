@@ -30,6 +30,26 @@ if (args.Length == 2 && args[0] == "--remove-decoys")
     return 0;
 }
 
+if (args.Length >= 1 && args[0] == "scenarios")
+{
+    // SPEC-001 Gathering Results v1.1 scenario harness (engineering simulation evidence only).
+    //   scenarios <corpusDir> <outDir> [--run-id ID] [--source-commit SHA] [--host-edition E] [--host-build B] [--replays N]
+    if (args.Length < 3) { Console.Error.WriteLine("usage: scenarios <corpusDir> <outDir> [--run-id ID] [--source-commit SHA] [--host-edition E] [--host-build B] [--replays N]"); return 2; }
+    string Opt(string name, string fallback)
+    {
+        int i = Array.IndexOf(args, name);
+        return i > 0 && i + 1 < args.Length ? args[i + 1] : fallback;
+    }
+    var options = new Hannibal.Simulator.ScenarioOptions(
+        CorpusDir: Path.GetFullPath(args[1]), OutDir: Path.GetFullPath(args[2]),
+        RunId: Opt("--run-id", Guid.NewGuid().ToString()),
+        SourceCommit: Opt("--source-commit", "unknown"),
+        HostEdition: Opt("--host-edition", OperatingSystem.IsWindows() ? "Windows (edition not supplied)" : "none (non-Windows host)"),
+        HostBuild: Opt("--host-build", System.Runtime.InteropServices.RuntimeInformation.OSDescription),
+        Replays: int.Parse(Opt("--replays", "2"), System.Globalization.CultureInfo.InvariantCulture));
+    return Hannibal.Simulator.ScenarioHarness.Run(options, Console.WriteLine);
+}
+
 string outDir = Path.GetFullPath(args.Length > 0 ? args[0] : "hannibal-drill");
 Directory.CreateDirectory(outDir);
 // The drill's clock starts at the real current time and is then advanced synthetically.

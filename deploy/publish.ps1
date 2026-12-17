@@ -6,7 +6,7 @@
   Code-signing of the produced executables (for example with Azure Trusted Signing)
   is a separate release step and is required before distribution beyond test machines.
 #>
-param([string]$Out = "$PSScriptRoot\..\artifacts\HannibalProtocol-0.6.0-beta.1",
+param([string]$Out = "$PSScriptRoot\..\artifacts\HannibalProtocol-0.7.0-beta.1",
       [string]$Configuration = "Release")
 $ErrorActionPreference = 'Stop'
 # Normalise once (drops "deploy\..") so SHA256SUMS paths are relative to the real staging folder.

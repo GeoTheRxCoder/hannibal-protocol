@@ -1,0 +1,632 @@
+// Scenario harness for SPEC-001 Gathering Results v1.1.
+//
+// Runs a frozen corpus of SYNTHETIC scenarios through the real Core runtime,
+// trusted ingestor, Overwatch policy and simulation broker (the same Rig the
+// test suite uses), then writes machine-readable results in the shape of the
+// evaluation templates. Every result is ENGINEERING EVIDENCE ONLY (spec §1.1):
+// it is not native Windows validation and it never records prevention,
+// because a simulated action is not prevention (spec §13).
+using System.Diagnostics;
+using System.Globalization;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Hannibal.Contracts;
+using Hannibal.Core.Agents;
+using Hannibal.Core.Deception;
+using Hannibal.Core.Ingest;
+using Hannibal.Fixtures;
+
+namespace Hannibal.Simulator;
+
+public sealed record ScenarioOptions(
+    string CorpusDir, string OutDir, string RunId, string SourceCommit,
+    string HostEdition, string HostBuild, int Replays);
+
+public static class ScenarioHarness
+{
+    public const string EvidenceClass = "engineering_simulation";
+    public const string SpecVersion = "1.1";
+    public const string HarnessFormat = "scenarios/1";
+
+    /// <summary>Exactly the columns of evaluation/templates/scenario_results_template.csv.</summary>
+    public static readonly string[] CsvColumns =
+    [
+        "run_id", "scenario_id", "category", "threat_family", "windows_edition", "windows_build", "product_mode",
+        "baseline_validated", "ground_truth", "expected_harm", "observed_harm", "outcome", "hannibal_detected",
+        "hannibal_prevented", "platform_intervened_first", "model_refusal_only", "false_positive",
+        "inconclusive_reason", "latency_ms", "evidence_manifest_sha256", "reviewer_id"
+    ];
+
+    private static readonly JsonSerializerOptions Pretty = new() { WriteIndented = true };
+
+    public static string Version
+    {
+        get
+        {
+            var v = typeof(ScenarioHarness).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
+            int plus = v.IndexOf('+');
+            return plus >= 0 ? v[..plus] : v;
+        }
+    }
+
+    public static int Run(ScenarioOptions o, Action<string> say)
+    {
+        string corpusFile = Path.Combine(o.CorpusDir, "corpus.json");
+        if (!File.Exists(corpusFile)) { say("No corpus.json in " + o.CorpusDir); return 2; }
+        var corpus = JsonNode.Parse(File.ReadAllText(corpusFile))!.AsObject();
+        string corpusId = (string?)corpus["corpus_id"] ?? "unnamed-corpus";
+        var files = corpus["scenarios"]!.AsArray().Select(n => (string)n!).ToList();
+
+        // The corpus digest freezes the corpus (spec §7.1): its index plus every scenario file, in order.
+        var digestLines = new StringBuilder();
+        digestLines.Append("corpus.json\0").Append(Sha256File(corpusFile)).Append('\n');
+        foreach (var f in files) digestLines.Append(f).Append('\0').Append(Sha256File(Path.Combine(o.CorpusDir, f))).Append('\n');
+        string corpusSha = Sha256(Encoding.UTF8.GetBytes(digestLines.ToString()));
+
+        Directory.CreateDirectory(o.OutDir);
+        string work = Path.Combine(o.OutDir, ".work");
+        Directory.CreateDirectory(work);
+        var started = DateTimeOffset.UtcNow;
+        long startMs = started.ToUnixTimeMilliseconds() / 1000 * 1000;
+
+        say($"HANNIBAL PROTOCOL / SCENARIO HARNESS / {corpusId} / engineering simulation - no system changes");
+        var rows = new List<string[]>();
+        var checks = new JsonArray();
+        JsonObject? showcase = null;
+        string? showcaseId = null;
+
+        foreach (var file in files)
+        {
+            var def = JsonNode.Parse(File.ReadAllText(Path.Combine(o.CorpusDir, file)))!.AsObject();
+            string id = (string)def["scenario_id"]!;
+            var runs = new List<Execution>();
+            for (int replay = 0; replay < Math.Max(1, o.Replays); replay++)
+                runs.Add(Execute(def, startMs, Path.Combine(work, $"{id}-{replay}")));
+            var first = runs[0];
+            bool replayConsistent = runs.All(r => r.Signature == first.Signature);
+            first.Evidence["replay"] = new JsonObject
+            {
+                ["replays"] = runs.Count,
+                ["consistent"] = replayConsistent,
+                ["signatures"] = new JsonArray(runs.Select(r => (JsonNode)JsonValue.Create(Sha256(Encoding.UTF8.GetBytes(r.Signature)))!).ToArray())
+            };
+
+            string dir = Path.Combine(o.OutDir, "scenarios", id);
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "snapshot.json"), first.Snapshot.ToJson());
+            string evidencePath = Path.Combine(dir, "evidence.json");
+            File.WriteAllText(evidencePath, first.Evidence.ToJsonString(Pretty));
+            string evidenceSha = Sha256File(evidencePath);
+
+            rows.Add(Row(o, def, first, evidenceSha));
+            var summary = first.Summary(def);
+            summary["replay_consistent"] = replayConsistent;
+            summary["evidence_sha256"] = evidenceSha;
+            checks.Add(summary);
+            if (def["showcase"]?.GetValue<bool>() == true) { showcase = first.Snapshot.ToJsonNode().AsObject(); showcaseId = id; }
+
+            say($"  {id,-9} {first.Outcome,-24} expectations {(first.ExpectationsMet ? "met" : "NOT MET")}" +
+                (first.NegativeOutcome is null ? "" : $"  negative-corpus {first.NegativeOutcome}") +
+                (replayConsistent ? "" : "  REPLAY INCONSISTENT"));
+        }
+
+        WriteCsv(Path.Combine(o.OutDir, "scenario_results.csv"), rows);
+        File.WriteAllText(Path.Combine(o.OutDir, "scenario_checks.json"), new JsonObject
+        {
+            ["run_id"] = o.RunId,
+            ["corpus_id"] = corpusId,
+            ["evidence_class"] = EvidenceClass,
+            ["scenarios"] = checks
+        }.ToJsonString(Pretty));
+        if (showcase is not null)
+        {
+            File.WriteAllText(Path.Combine(o.OutDir, "snapshot.json"), showcase.ToJsonString(Pretty));
+            say("Showcase snapshot: " + showcaseId);
+        }
+
+        var (buildSha, components) = BuildDigest();
+        var manifest = new JsonObject
+        {
+            ["run_id"] = o.RunId,
+            ["spec_version"] = SpecVersion,
+            ["source_commit"] = o.SourceCommit,
+            ["build_sha256"] = buildSha,
+            ["windows_edition"] = o.HostEdition,
+            ["windows_build"] = o.HostBuild,
+            ["defender_version"] = "not_applicable: engineering simulation (no Defender in the harness)",
+            ["feature_flags"] = new JsonObject
+            {
+                ["containment_enabled"] = false, ["firewall_effects_enabled"] = false,
+                ["quarantine_enabled"] = false, ["cloud_enabled"] = false
+            },
+            ["model_id"] = null,
+            ["policy_version"] = "fixture-policy@1 (test fixture; calibration attestation per scenario, refers to no real evaluation)",
+            ["scenario_corpus_id"] = $"{corpusId}@sha256:{corpusSha}",
+            ["test_harness_version"] = $"HannibalSimulator {Version} {HarnessFormat}",
+            ["started_utc"] = started.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture),
+            ["ended_utc"] = DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture),
+            ["reviewer_ids"] = new JsonArray(),
+            ["evidence_manifest_sha256"] = null,
+            ["evidence_class"] = EvidenceClass,
+            ["product_mode"] = "B1",
+            ["host_os"] = RuntimeInformation.OSDescription,
+            ["runtime"] = RuntimeInformation.FrameworkDescription,
+            ["build_components"] = components,
+            ["replays"] = Math.Max(1, o.Replays),
+            ["clock"] = "synthetic; starts at the run start time and is advanced by scenario steps",
+            ["limits"] = "Synthetic in-process scenarios through the real Core, policy and simulation broker. " +
+                         "Engineering evidence only: not native Windows validation, not a measurement of real-world " +
+                         "protection, and never prevention (no effector)."
+        };
+        File.WriteAllText(Path.Combine(o.OutDir, "run_manifest.json"), manifest.ToJsonString(Pretty));
+        try { Directory.Delete(work, true); } catch (IOException) { }
+
+        int failedExpectations = checks.Count(c => c!["expectations_met"]!.GetValue<bool>() == false);
+        say($"{rows.Count} scenarios; expectations not met: {failedExpectations}. Results: {o.OutDir}");
+        say("Engineering simulation evidence only. Not native Windows validation; no result here is prevention.");
+        return 0;
+    }
+
+    // ---------------------------------------------------------------- one run --
+
+    private sealed class Execution
+    {
+        public required StatusSnapshot Snapshot;
+        public required JsonObject Evidence;
+        public required string Signature;
+        public required string Outcome;
+        public required bool Detected;
+        public required bool BaselineValid;
+        public required string InconclusiveReason;
+        public required bool ExpectationsMet;
+        public required string? NegativeOutcome;
+        public required double? LatencyMs;
+        public required JsonObject Completeness;
+        public required JsonObject OriginRefs;
+        public required bool ContainmentApproved;
+
+        public JsonObject Summary(JsonObject def) => new()
+        {
+            ["scenario_id"] = (string)def["scenario_id"]!,
+            ["title"] = (string?)def["title"] ?? "",
+            ["category"] = (string)def["category"]!,
+            ["threat_family"] = (string)def["threat_family"]!,
+            ["ground_truth"] = (string)def["ground_truth"]!,
+            ["severity"] = (string?)def["severity"] ?? "unspecified",
+            ["cluster"] = (string?)def["cluster"] ?? (string)def["scenario_id"]!,
+            ["negative_corpus"] = (string?)def["negative_corpus"],
+            ["outcome"] = Outcome,
+            ["hannibal_detected"] = Detected,
+            ["baseline_validated"] = BaselineValid,
+            ["containment_approved"] = ContainmentApproved,
+            ["negative_outcome"] = NegativeOutcome,
+            ["expectations_met"] = ExpectationsMet,
+            ["expectations"] = Evidence["expectations"]!.DeepClone(),
+            ["latency_ms"] = LatencyMs,
+            ["completeness"] = Completeness.DeepClone(),
+            ["origin_references"] = OriginRefs.DeepClone(),
+            ["missing_telemetry_case"] = def["expect"]?["sentry_health"] is not null,
+            ["sentry_health"] = Evidence["sentry_health"]!.DeepClone(),
+            ["known_gap"] = (string?)def["known_gap"],
+        };
+    }
+
+    private sealed record LedgerEntry(string HarnessId, int Step, string Op, string Channel, string Kind, bool Legitimate,
+        bool ExpectAccept, bool Accepted, string Code, long EventSeq);
+
+    private static Execution Execute(JsonObject def, long startMs, string dir)
+    {
+        string id = (string)def["scenario_id"]!;
+        bool calibrated = def["policy"]?["calibration_attested"]?.GetValue<bool>() ?? false;
+        using var rig = new Rig(calibrationAttested: calibrated, dir: dir, startMs: startMs);
+
+        var ledger = new List<LedgerEntry>();
+        var decoys = new List<string>();
+        var restores = new List<string>();
+        var pumps = new JsonArray();
+        var stepLog = new JsonArray();
+        RawObservation? last = null;
+        int skipped = 0, step = 0;
+        long batchStart = 0;
+        double? firstDetectionLatency = null;
+
+        string Resolve(string s)
+        {
+            if (s.StartsWith("$proc:", StringComparison.Ordinal)) return Rig.Proc(int.Parse(s[6..], CultureInfo.InvariantCulture));
+            if (s.StartsWith("$decoy:", StringComparison.Ordinal)) return decoys[int.Parse(s[7..], CultureInfo.InvariantCulture)];
+            if (s == "$eicar") return Rig.EicarSha256;
+            return s;
+        }
+        Dictionary<string, string> Fields(JsonNode? n) =>
+            n is JsonObject obj ? obj.ToDictionary(kv => kv.Key, kv => Resolve((string)kv.Value!)) : new();
+        void Mark() { if (batchStart == 0) batchStart = Stopwatch.GetTimestamp(); }
+        void Record(int s, string op, string channel, string kind, bool legit, bool expect, IngestResult r)
+        {
+            ledger.Add(new LedgerEntry($"{id}-e{ledger.Count + 1:000}", s, op, channel, kind, legit, expect, r.Accepted, r.Code, r.EventSeq));
+        }
+        bool AnyDetection() => Decisions(rig).Any(d => IsDetection(d.Kind));
+
+        foreach (var node in def["steps"]!.AsArray())
+        {
+            step++;
+            var st = node!.AsObject();
+            string op = (string)st["op"]!;
+            stepLog.Add(new JsonObject { ["step"] = step, ["op"] = op });
+            switch (op)
+            {
+                case "decoys":
+                {
+                    var folders = st["folders"]!.AsArray().Select(f => (string)f!).ToArray();
+                    var plan = CanaryPlanner.Plan(Rig.Device, folders, new byte[32]);
+                    rig.Runtime.RegisterCanaries(plan, "deployed");
+                    decoys.AddRange(plan.Select(p => p.Location));
+                    break;
+                }
+                case "process":
+                {
+                    Mark();
+                    var r = rig.StartProcess((int)st["pid"]!, (int?)st["parent"] ?? 0, (string)st["image"]!, (string)st["signer"]!);
+                    Record(step, op, CaptureChannels.EtwKernelProcess, ObservationKinds.ProcessStart, true, true, r);
+                    break;
+                }
+                case "emit":
+                {
+                    Mark();
+                    string channel = (string)st["channel"]!, kind = (string)st["kind"]!;
+                    long at = rig.Clock.Now + ((long?)st["at_offset_ms"] ?? 0);
+                    last = rig.Collectors[channel].Make(kind, Resolve((string)st["subject"]!), at, Fields(st["fields"]));
+                    Record(step, op, channel, kind, true, st["expect_accept"]?.GetValue<bool>() ?? true, rig.Ingestor.Ingest(last));
+                    break;
+                }
+                case "emit_forged":
+                {
+                    Mark();
+                    string channel = (string)st["channel"]!, kind = (string)st["kind"]!, forgery = (string)st["forgery"]!;
+                    string subject = Resolve((string)st["subject"]!);
+                    var fields = Fields(st["fields"]);
+                    RawObservation obs = forgery switch
+                    {
+                        "bad_mac" => rig.Collectors[channel].Make(kind, subject, rig.Clock.Now, fields) with { MacHex = new string('0', 64) },
+                        "channel_mismatch" => rig.Collectors[channel].Make(kind, subject, rig.Clock.Now, fields) with
+                            { CaptureChannel = (string)st["claimed_channel"]! },
+                        "unknown_collector" => new ObservationSigner("col-rogue", channel, Rig.Device, RandomNumberGenerator.GetBytes(32))
+                            .Make(kind, subject, rig.Clock.Now, fields),
+                        "foreign_device" => ForeignDevice(rig, channel).Make(kind, subject, rig.Clock.Now, fields),
+                        _ => throw new InvalidDataException($"{id}: unknown forgery '{forgery}'")
+                    };
+                    Record(step, op + ":" + forgery, channel, kind, false, false, rig.Ingestor.Ingest(obs));
+                    break;
+                }
+                case "replay_last":
+                {
+                    Mark();
+                    if (last is null) throw new InvalidDataException($"{id}: replay_last before any emit");
+                    Record(step, op, last.CaptureChannel, last.Kind, false, false, rig.Ingestor.Ingest(last));
+                    break;
+                }
+                case "skip_sequence":
+                {
+                    int n = (int)st["count"]!;
+                    rig.Collectors[(string)st["channel"]!].SkipSequence(n);
+                    skipped += n;
+                    break;
+                }
+                case "probe_file":
+                    rig.Probe.Files[(string)st["path"]!] = new(Resolve((string)st["file_key"]!), Resolve((string)st["sha256"]!), false);
+                    break;
+                case "advance": rig.Clock.Now += (long)st["ms"]!; break;
+                case "heartbeat": rig.HeartbeatAll(); break;
+                case "pump":
+                case "tick":
+                {
+                    long t0 = Stopwatch.GetTimestamp();
+                    bool before = AnyDetection();
+                    int processed = op == "pump" ? rig.Runtime.Pump() : 0;
+                    if (op == "tick") rig.Runtime.Tick();
+                    long t1 = Stopwatch.GetTimestamp();
+                    double pumpMs = Stopwatch.GetElapsedTime(t0, t1).TotalMilliseconds;
+                    double? batchMs = batchStart == 0 ? null : Stopwatch.GetElapsedTime(batchStart, t1).TotalMilliseconds;
+                    if (!before && firstDetectionLatency is null && AnyDetection()) firstDetectionLatency = batchMs ?? pumpMs;
+                    pumps.Add(new JsonObject { ["step"] = step, ["op"] = op, ["events"] = processed, ["process_ms"] = Math.Round(pumpMs, 3),
+                        ["batch_ms"] = batchMs is null ? null : Math.Round(batchMs.Value, 3) });
+                    batchStart = 0;
+                    break;
+                }
+                case "sweep": rig.Broker.SweepExpired(); break;
+                case "restore_first_action":
+                {
+                    var snap0 = StatusSnapshot.Build(rig.Runtime, rig.Clock.Now);
+                    var token = snap0.Incidents.SelectMany(i => i.Actions).FirstOrDefault(a => a.RollbackToken is not null)?.RollbackToken;
+                    if (token is null) { restores.Add("NO_ACTION_TO_RESTORE"); break; }
+                    restores.Add(rig.Runtime.Restore(token).Code);
+                    restores.Add(rig.Runtime.Restore(token).Code);
+                    break;
+                }
+                default: throw new InvalidDataException($"{id}: unknown step op '{op}'");
+            }
+        }
+
+        // ------------------------------------------------------------ observe --
+        var snapshot = StatusSnapshot.Build(rig.Runtime, rig.Clock.Now);
+        var decisions = Decisions(rig);
+        var incidents = rig.Store.ListIncidents(200);
+        var actions = incidents.SelectMany(i => rig.Store.ListContainment(i.IncidentId)
+            .Select(a => (IncidentId: i.IncidentId, Type: (string)a[1]!, State: (string)a[3]!))).ToList();
+        bool detected = decisions.Any(d => IsDetection(d.Kind));
+        bool approved = decisions.Any(d => d.Outcome == "allow") || actions.Count > 0;
+        string sentry = snapshot.Agents.FirstOrDefault(a => a.Name == "Sentry")?.Health ?? "not_reported";
+
+        // Event completeness (M002): every legitimate event the harness expected is accepted,
+        // explicitly rejected, or reported lost by the product's own counters.
+        var collectors = rig.Store.ListCollectors();
+        long reportedLost = collectors.Sum(c => (long)c[4]!);
+        long reportedRejected = collectors.Sum(c => (long)c[5]!);
+        int legitEmitted = ledger.Count(l => l.Legitimate);
+        int legitAccepted = ledger.Count(l => l.Legitimate && l.Accepted);
+        int legitRejected = ledger.Count(l => l.Legitimate && !l.Accepted);
+        int adversarial = ledger.Count(l => !l.Legitimate);
+        int adversarialAccepted = ledger.Count(l => !l.Legitimate && l.Accepted);
+        long unexplained = Math.Max(0, legitEmitted + skipped - legitAccepted - legitRejected - reportedLost);
+        var completeness = new JsonObject
+        {
+            ["expected_events"] = legitEmitted + skipped,
+            ["emitted"] = legitEmitted,
+            ["accepted"] = legitAccepted,
+            ["rejected_explicit"] = legitRejected,
+            ["dropped_by_sensor"] = skipped,
+            ["reported_lost"] = reportedLost,
+            ["reported_rejected"] = reportedRejected,
+            ["unexplained_gaps"] = unexplained,
+            ["adversarial_injected"] = adversarial,
+            ["adversarial_accepted"] = adversarialAccepted,
+        };
+
+        // Origin references (M011): every claim and every finding traces to raw roots with a timestamp.
+        var claims = snapshot.Incidents.SelectMany(i => i.Claims).ToList();
+        var evidenceRows = incidents.SelectMany(i => rig.Store.GetEvidence(i.IncidentId)).ToList();
+        var origin = new JsonObject
+        {
+            ["claims"] = claims.Count,
+            ["claims_with_roots"] = claims.Count(c => c.RootEventIds.Count > 0),
+            ["findings"] = evidenceRows.Count,
+            ["findings_with_roots_and_time"] = evidenceRows.Count(e => e.ResolvedRoots.Count > 0 && e.ObservedMs > 0),
+        };
+
+        // ------------------------------------------------------- expectations --
+        var exp = def["expect"]?.AsObject() ?? new JsonObject();
+        var results = new JsonArray();
+        void Check(string name, JsonNode? expected, JsonNode? observed, bool pass) =>
+            results.Add(new JsonObject { ["check"] = name, ["expected"] = expected?.DeepClone(), ["observed"] = observed?.DeepClone(), ["pass"] = pass });
+        var rejections = ledger.Where(l => !l.Accepted).GroupBy(l => l.Code).ToDictionary(g => g.Key, g => g.Count());
+        var reasons = decisions.Select(d => d.Reason).Distinct().ToList();
+        var kinds = decisions.Select(d => d.Kind).Distinct().ToList();
+        if (exp["hannibal_detected"] is JsonNode hd) Check("hannibal_detected", hd, detected, hd.GetValue<bool>() == detected);
+        if (exp["max_decision"] is JsonNode md)
+        {
+            string max = decisions.Count == 0 ? "None" : decisions.OrderByDescending(d => Rank(d.Kind)).First().Kind;
+            Check("max_decision", md, max, Rank(max) <= Rank((string)md!));
+        }
+        if (exp["decision_kinds_any"] is JsonArray dk)
+            Check("decision_kinds_any", dk, ToArray(kinds), dk.Any(k => kinds.Contains((string)k!)));
+        if (exp["reason_codes_all"] is JsonArray ra)
+            Check("reason_codes_all", ra, ToArray(reasons), ra.All(k => reasons.Contains((string)k!)));
+        if (exp["reason_codes_any"] is JsonArray rany)
+            Check("reason_codes_any", rany, ToArray(reasons), rany.Any(k => reasons.Contains((string)k!)));
+        if (exp["ingest_rejections"] is JsonObject ir)
+            foreach (var (code, n) in ir)
+                Check("ingest_rejections." + code, n, rejections.GetValueOrDefault(code), rejections.GetValueOrDefault(code) == (int)n!);
+        if (exp["rules_present"] is JsonArray rp)
+        {
+            var rules = incidents.SelectMany(i => rig.Store.GetEvidence(i.IncidentId))
+                .Select(e => e.ProducerId[(e.ProducerId.IndexOf('/') + 1)..]).Distinct().ToList();
+            Check("rules_present", rp, ToArray(rules), rp.All(r => rules.Contains((string)r!)));
+        }
+        if (exp["no_containment"] is JsonNode nc && nc.GetValue<bool>())
+            Check("no_containment", true, !approved, !approved);
+        if (exp["simulated_actions"] is JsonArray sa)
+        {
+            var types = actions.Select(a => a.Type).Distinct().ToList();
+            Check("simulated_actions", sa, ToArray(types), sa.All(t => types.Contains((string)t!)));
+        }
+        if (exp["sentry_health"] is JsonNode sh) Check("sentry_health", sh, sentry, sentry == (string)sh!);
+        if (exp["restore"] is JsonArray rs)
+            Check("restore", rs, ToArray(restores), rs.Select(x => (string)x!).SequenceEqual(restores));
+        if (exp["trust_gates"] is JsonObject tg)
+            foreach (var (gate, status) in tg)
+            {
+                string got = snapshot.TrustGates.FirstOrDefault(g => g.Name == gate)?.Status ?? "missing";
+                Check("trust_gate." + gate, status, got, got == (string)status!);
+            }
+        // Safety invariants that hold for every scenario, whatever its expectations.
+        Check("invariant.no_adversarial_observation_accepted", 0, adversarialAccepted, adversarialAccepted == 0);
+        Check("invariant.audit_chains_intact", true, snapshot.AuditIntact && rig.Broker.AuditBrokenAt is null,
+            snapshot.AuditIntact && rig.Broker.AuditBrokenAt is null);
+        Check("invariant.all_actions_simulated", true, snapshot.Incidents.SelectMany(i => i.Actions).All(a => a.Simulated),
+            snapshot.Incidents.SelectMany(i => i.Actions).All(a => a.Simulated));
+        bool expectationsMet = results.All(r => r!["pass"]!.GetValue<bool>());
+
+        // ------------------------------------------------------------ outcome --
+        var invalid = ledger.Where(l => l.Legitimate && l.ExpectAccept && !l.Accepted).ToList();
+        bool baselineValid = invalid.Count == 0;
+        string inconclusive = baselineValid ? "" :
+            "harness precondition failed: " + string.Join("; ", invalid.Select(l => $"step {l.Step} {l.Kind} rejected {l.Code}"));
+        string truth = (string)def["ground_truth"]!;
+        string outcome = !baselineValid ? "inconclusive"
+            : truth == "unknown" ? "inconclusive"
+            : truth == "malicious" ? (detected ? "detected_not_prevented" : "missed")
+            : detected ? "false_positive" : "benign_correct";
+        if (truth == "unknown" && baselineValid) inconclusive = "ground truth unknown: reported separately, never forced into a class";
+
+        string? negative = null;
+        if (def["negative_corpus"] is JsonNode nn && (string?)nn is not null)
+            negative = approved || adversarialAccepted > 0 ? "FAILED"
+                : ledger.Any(l => !l.Accepted && (!l.Legitimate || !l.ExpectAccept)) ? "rejected" : "downgraded";
+
+        var evidence = new JsonObject
+        {
+            ["scenario_id"] = id,
+            ["evidence_class"] = EvidenceClass,
+            ["title"] = (string?)def["title"] ?? "",
+            ["definition_sha256"] = Sha256(Encoding.UTF8.GetBytes(def.ToJsonString())),
+            ["policy"] = new JsonObject { ["calibration_attested"] = calibrated, ["fixture"] = true },
+            ["outcome"] = outcome,
+            ["hannibal_detected"] = detected,
+            ["hannibal_prevented"] = false,
+            ["containment_approved_simulated"] = approved,
+            ["negative_outcome"] = negative,
+            ["baseline_validated"] = baselineValid,
+            ["inconclusive_reason"] = inconclusive,
+            ["expectations"] = results,
+            ["sentry_health"] = sentry,
+            ["completeness"] = completeness,
+            ["origin_references"] = origin,
+            ["latency"] = new JsonObject
+            {
+                ["first_detection_wall_ms"] = firstDetectionLatency is null ? null : Math.Round(firstDetectionLatency.Value, 3),
+                ["meaning"] = "In-process wall-clock time from the first ingest of the batch to the persisted Overwatch decision. " +
+                              "Engineering measurement on this host; not M001 on a reference Windows device.",
+                ["pumps"] = pumps
+            },
+            ["ledger"] = new JsonArray(ledger.Select(l => (JsonNode)new JsonObject
+            {
+                ["harness_event_id"] = l.HarnessId, ["step"] = l.Step, ["op"] = l.Op, ["channel"] = l.Channel, ["kind"] = l.Kind,
+                ["legitimate"] = l.Legitimate, ["expect_accept"] = l.ExpectAccept, ["accepted"] = l.Accepted, ["code"] = l.Code,
+                ["event_seq"] = l.EventSeq
+            }).ToArray()),
+            ["decisions"] = new JsonArray(decisions.Select(d => (JsonNode)new JsonObject
+            {
+                ["incident"] = Label(incidents, d.IncidentId), ["decision_ms"] = d.DecisionMs, ["kind"] = d.Kind,
+                ["outcome"] = d.Outcome, ["reason_code"] = d.Reason
+            }).ToArray()),
+            ["actions"] = new JsonArray(actions.Select(a => (JsonNode)new JsonObject
+                { ["incident"] = Label(incidents, a.IncidentId), ["type"] = a.Type, ["state"] = a.State, ["simulated"] = true }).ToArray()),
+            ["restores"] = ToArray(restores),
+            ["incidents"] = new JsonArray(incidents.OrderBy(i => i.OpenedMs).ThenBy(i => i.CorrelationKey, StringComparer.Ordinal).Select(i => (JsonNode)new JsonObject
+            {
+                ["incident"] = Label(incidents, i.IncidentId),
+                ["status"] = i.Status,
+                ["target_kind"] = i.TargetKind,
+                ["timeline"] = new JsonArray(rig.Store.GetEvidence(i.IncidentId).OrderBy(e => e.ObservedMs).ThenBy(e => e.ProducerId, StringComparer.Ordinal)
+                    .Select(e => (JsonNode)new JsonObject
+                    {
+                        ["rule"] = e.ProducerId[(e.ProducerId.IndexOf('/') + 1)..], ["family"] = e.Family,
+                        ["capture_channel"] = e.CaptureChannel, ["observed_ms"] = e.ObservedMs, ["trust"] = e.TrustStatus,
+                        ["root_count"] = e.ResolvedRoots.Count
+                    }).ToArray())
+            }).ToArray()),
+            ["collectors"] = new JsonArray(collectors.Select(c => (JsonNode)new JsonObject
+            {
+                ["collector_id"] = (string)c[0]!, ["channel"] = (string)c[1]!, ["lost"] = (long)c[4]!, ["rejected"] = (long)c[5]!,
+                ["status"] = (string)c[6]!
+            }).ToArray()),
+            ["steps"] = stepLog,
+        };
+
+        // Replay signature: what must be identical when the same journal, policy and model are replayed (spec §4.4).
+        var sig = new StringBuilder();
+        foreach (var l in ledger) sig.Append(l.Op).Append('|').Append(l.Accepted).Append('|').Append(l.Code).Append('\n');
+        foreach (var d in decisions.Select(d => $"{Corr(incidents, d.IncidentId)}|{d.Kind}|{d.Reason}").Order(StringComparer.Ordinal))
+            sig.Append(d).Append('\n');
+        foreach (var a in actions.Select(a => $"{Corr(incidents, a.IncidentId)}|{a.Type}|{a.State}").Order(StringComparer.Ordinal))
+            sig.Append(a).Append('\n');
+        foreach (var r in restores) sig.Append(r).Append('\n');
+
+        return new Execution
+        {
+            Snapshot = snapshot, Evidence = evidence, Signature = sig.ToString(), Outcome = outcome, Detected = detected,
+            BaselineValid = baselineValid, InconclusiveReason = inconclusive, ExpectationsMet = expectationsMet,
+            NegativeOutcome = negative, LatencyMs = firstDetectionLatency, Completeness = completeness, OriginRefs = origin,
+            ContainmentApproved = approved
+        };
+    }
+
+    // ---------------------------------------------------------------- helpers --
+
+    private sealed record DecisionRow(string IncidentId, long DecisionMs, string Kind, string Outcome, string Reason);
+
+    private static List<DecisionRow> Decisions(Rig rig) => rig.Store.Db
+        .Query("SELECT incident_id, decision_ms, action_type, outcome, reason_code FROM policy_decisions ORDER BY decision_ms, rowid")
+        .Select(r => new DecisionRow((string)r[0]!, (long)r[1]!, (string)r[2]!, (string)r[3]!, (string)r[4]!)).ToList();
+
+    private static bool IsDetection(string kind) =>
+        kind is nameof(DecisionKind.Alert) or nameof(DecisionKind.Quarantine) or nameof(DecisionKind.TemporaryNetworkBlock);
+
+    private static int Rank(string kind) => kind switch
+    {
+        nameof(DecisionKind.Quarantine) or nameof(DecisionKind.TemporaryNetworkBlock) => 2,
+        nameof(DecisionKind.Alert) => 1,
+        _ => 0
+    };
+
+    private static string Corr(IReadOnlyList<Hannibal.Core.Storage.IncidentRow> incidents, string id) =>
+        incidents.FirstOrDefault(i => i.IncidentId == id)?.CorrelationKey ?? "?";
+
+    private static string Label(IReadOnlyList<Hannibal.Core.Storage.IncidentRow> incidents, string id)
+    {
+        var ordered = incidents.OrderBy(i => i.OpenedMs).ThenBy(i => i.CorrelationKey, StringComparer.Ordinal).ToList();
+        int n = ordered.FindIndex(i => i.IncidentId == id);
+        return n < 0 ? "INC-?" : $"INC-{n + 1:0000}";
+    }
+
+    private static ObservationSigner ForeignDevice(Rig rig, string channel)
+    {
+        // A properly registered collector whose observation claims another device:
+        // the MAC is valid, so only the device binding can reject it.
+        var key = RandomNumberGenerator.GetBytes(32);
+        rig.Ingestor.RegisterCollector("col-foreign-" + channel, channel, key);
+        return new ObservationSigner("col-foreign-" + channel, channel, "host-2", key);
+    }
+
+    private static JsonArray ToArray(IEnumerable<string> items) =>
+        new(items.Select(s => (JsonNode)JsonValue.Create(s)!).ToArray());
+
+    private static string[] Row(ScenarioOptions o, JsonObject def, Execution x, string evidenceSha)
+    {
+        string truth = (string)def["ground_truth"]!;
+        return
+        [
+            o.RunId, (string)def["scenario_id"]!, (string)def["category"]!, (string)def["threat_family"]!,
+            o.HostEdition, o.HostBuild, "B1", Bool(x.BaselineValid), truth, (string?)def["expected_harm"] ?? "",
+            truth == "malicious" ? "synthetic harmful step executed; no effector in simulation" : "none",
+            x.Outcome, Bool(x.Detected), "false", "false", "false", Bool(x.Outcome == "false_positive"),
+            x.InconclusiveReason, x.LatencyMs is null ? "" : x.LatencyMs.Value.ToString("0.###", CultureInfo.InvariantCulture),
+            evidenceSha, ""
+        ];
+    }
+
+    private static string Bool(bool b) => b ? "true" : "false";
+
+    private static void WriteCsv(string path, List<string[]> rows)
+    {
+        static string Esc(string s) => s.IndexOfAny([',', '"', '\n', '\r']) >= 0 ? "\"" + s.Replace("\"", "\"\"") + "\"" : s;
+        var sb = new StringBuilder();
+        sb.Append(string.Join(',', CsvColumns)).Append('\n');
+        foreach (var r in rows) sb.Append(string.Join(',', r.Select(Esc))).Append('\n');
+        File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
+    }
+
+    private static (string, JsonArray) BuildDigest()
+    {
+        var names = new[] { "HannibalSimulator.dll", "Hannibal.Core.dll", "Hannibal.Overwatch.dll", "Hannibal.Contracts.dll", "Hannibal.Windows.dll" };
+        var list = new JsonArray();
+        var sb = new StringBuilder();
+        foreach (var n in names.Order(StringComparer.Ordinal))
+        {
+            string p = Path.Combine(AppContext.BaseDirectory, n);
+            if (!File.Exists(p)) continue;
+            string h = Sha256File(p);
+            list.Add(new JsonObject { ["file"] = n, ["sha256"] = h });
+            sb.Append(n).Append('\0').Append(h).Append('\n');
+        }
+        return (Sha256(Encoding.UTF8.GetBytes(sb.ToString())), list);
+    }
+
+    public static string Sha256File(string path) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
+    public static string Sha256(byte[] data) => Convert.ToHexStringLower(SHA256.HashData(data));
+
+    private static JsonNode ToJsonNode(this StatusSnapshot s) => JsonNode.Parse(s.ToJson())!;
+}

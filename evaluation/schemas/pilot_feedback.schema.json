@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hannibal-protocol.local/schemas/pilot_feedback.schema.json",
+  "title": "Pilot feedback record (SPEC-001 GR v1.1 \u00a79); pseudonymous, consent-based",
+  "type": "object",
+  "required": [
+    "feedback_id",
+    "cohort_id",
+    "category",
+    "severity",
+    "resolution_state",
+    "consent_basis",
+    "received_utc"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "feedback_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "cohort_id": {
+      "type": "string",
+      "pattern": "^C-[A-Za-z0-9-]{1,32}$"
+    },
+    "category": {
+      "enum": [
+        "false_alert",
+        "missed_threat",
+        "performance",
+        "usability",
+        "privacy",
+        "install",
+        "other"
+      ]
+    },
+    "severity": {
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ]
+    },
+    "resolution_state": {
+      "enum": [
+        "open",
+        "confirmed_benign",
+        "disputed",
+        "resolved",
+        "unresolved"
+      ]
+    },
+    "consent_basis": {
+      "type": "string",
+      "minLength": 1
+    },
+    "received_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 2000
+    }
+  }
+}

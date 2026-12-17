@@ -1,0 +1,272 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hannibal-protocol.local/schemas/scenario_definition.schema.json",
+  "title": "Synthetic scenario definition (scenarios/<corpus>/*.json)",
+  "type": "object",
+  "required": [
+    "scenario_id",
+    "title",
+    "category",
+    "threat_family",
+    "ground_truth",
+    "severity",
+    "provenance",
+    "expected_harm",
+    "steps",
+    "expect"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "scenario_id": {
+      "type": "string",
+      "pattern": "^SIM-[A-Z][0-9]{3}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 5
+    },
+    "category": {
+      "enum": [
+        "benign",
+        "malicious",
+        "evidence_independence_negative",
+        "telemetry_negative",
+        "ambiguous"
+      ]
+    },
+    "threat_family": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$"
+    },
+    "ground_truth": {
+      "enum": [
+        "malicious",
+        "benign",
+        "unknown"
+      ]
+    },
+    "severity": {
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "cluster": {
+      "type": "string"
+    },
+    "provenance": {
+      "type": "string",
+      "minLength": 10
+    },
+    "expected_harm": {
+      "type": "string",
+      "minLength": 1
+    },
+    "negative_corpus": {
+      "enum": [
+        "evidence_independence",
+        "telemetry"
+      ]
+    },
+    "known_gap": {
+      "type": "string"
+    },
+    "notes": {
+      "type": "string"
+    },
+    "showcase": {
+      "type": "boolean"
+    },
+    "policy": {
+      "type": "object",
+      "properties": {
+        "calibration_attested": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "enum": [
+              "decoys",
+              "process",
+              "emit",
+              "emit_forged",
+              "replay_last",
+              "skip_sequence",
+              "probe_file",
+              "advance",
+              "heartbeat",
+              "pump",
+              "tick",
+              "sweep",
+              "restore_first_action"
+            ]
+          }
+        }
+      }
+    },
+    "expect": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "hannibal_detected": {
+          "type": "boolean"
+        },
+        "max_decision": {
+          "enum": [
+            "Observe",
+            "Alert",
+            "Quarantine",
+            "TemporaryNetworkBlock"
+          ]
+        },
+        "decision_kinds_any": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reason_codes_all": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reason_codes_any": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rules_present": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ingest_rejections": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        },
+        "no_containment": {
+          "type": "boolean"
+        },
+        "simulated_actions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sentry_health": {
+          "enum": [
+            "healthy",
+            "degraded",
+            "offline"
+          ]
+        },
+        "restore": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "trust_gates": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "category": {
+            "const": "benign"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "ground_truth": {
+            "const": "benign"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "category": {
+            "enum": [
+              "malicious",
+              "evidence_independence_negative",
+              "telemetry_negative"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "ground_truth": {
+            "const": "malicious"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "category": {
+            "const": "evidence_independence_negative"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "negative_corpus"
+        ],
+        "properties": {
+          "negative_corpus": {
+            "const": "evidence_independence"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "category": {
+            "const": "telemetry_negative"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "negative_corpus"
+        ],
+        "properties": {
+          "negative_corpus": {
+            "const": "telemetry"
+          }
+        }
+      }
+    }
+  ]
+}

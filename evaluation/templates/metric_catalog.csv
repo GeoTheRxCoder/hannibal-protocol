@@ -1,0 +1,10 @@
+metric_id,metric_name,target_or_rule,gate,data_source,cadence,owner
+M001,Eligible event assessment latency,95% of eligible controlled events <= 5 seconds,G6,Sensor/Core/Overwatch,Per run,Telemetry lead
+M002,Event completeness,Expected vs received event IDs; missing events explicitly reported,G1/G6,Harness + Sensor,Per run,Telemetry lead
+M003,Idle CPU,Average < 5% on declared reference device,G6,Windows performance counters,Per benchmark,QA lead
+M004,Steady working set,< 600 MB on declared reference device,G6,Process performance counters,Per benchmark,QA lead
+M005,False-alert episodes,Research target <= 1 per endpoint-week; report upper confidence bound,G6,Adjudicated incidents + exposure time,Weekly,Detection lead
+M006,Evidence independence negative corpus,100% rejected or downgraded,G2,Evidence ancestry tests,Per build,Core/security lead
+M007,Containment safety,Zero observed unauthorized actions in defined test matrix,G7,Broker audit + independent harness,Daily during pilot,Security lead
+M008,Quarantine reconciliation,Zero unexplained original/vault losses in defined tests,G4/G7,Vault journal + filesystem state,Per test/pilot,Filesystem/crypto lead
+M009,PQC inventory coverage,100% of Hannibal-controlled crypto dependencies inventoried before readiness claim,Crypto readiness,SBOM + crypto inventory,Quarterly/release,Release security lead
