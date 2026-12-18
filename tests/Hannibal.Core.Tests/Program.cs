@@ -782,6 +782,130 @@ Section("Agent supervisor (Method Addenda item 4)");
     }
 }
 
+Section("Peer devices, record only (Method Addenda item 8)");
+{
+    byte[] Key() => RandomNumberGenerator.GetBytes(32);
+    long Tb(Rig r, string code) => (long)(r.Store.Db.Scalar(
+        "SELECT COALESCE(SUM(count),0) FROM trust_boundary_events WHERE code=? AND collector_id LIKE 'peer:%'", code) ?? 0L);
+    object?[] Gap(Rig r, long id) => r.Store.Db.Query("SELECT status,filled,filled_late FROM peer_gaps WHERE gap_id=?", id)[0];
+    var conn = new Dictionary<string, string> { ["process_key"] = "" };
+    {
+        using var r = new Rig();
+        var peers = new PeerIntake(r.Store, r.Ingestor, Rig.Device, r.Clock.Read);
+        bool self = false, shortKey = false;
+        try { peers.RegisterPeer(Rig.Device, Key()); } catch (ArgumentException) { self = true; }
+        try { peers.RegisterPeer("peer-a", new byte[16]); } catch (ArgumentException) { shortKey = true; }
+        Expect(self && shortKey && PeerIntake.ValuesProvisional && PeerIntake.GapDeadlineMs == 300_000,
+            "A peer needs a 256-bit simulation key, this device cannot be its own peer, and the values are provisional");
+    }
+    {
+        using var r = new Rig();
+        TripDecoy(r); r.Runtime.Pump();
+        long head = r.Store.JournalHead(), incidents = r.Store.Count("incidents"), decisions = r.Store.Count("policy_decisions");
+        var peers = new PeerIntake(r.Store, r.Ingestor, Rig.Device, r.Clock.Read);
+        byte[] ka = Key(), kb = Key(), kc = Key();
+        peers.RegisterPeer("peer-a", ka); peers.RegisterPeer("peer-b", kb); peers.RegisterPeer("peer-c", kc);
+        var a = new PeerSigner("peer-a", ka); var b = new PeerSigner("peer-b", kb, clockSkewMs: 90_000); var c = new PeerSigner("peer-c", kc);
+        var rename = new Dictionary<string, string> { ["process_key"] = "p", ["path"] = @"C:\Users\demo\Documents\decoy.docx" };
+
+        var ok1 = peers.Receive(a.Make("file.rename", r.Clock.Now, rename).Message);
+        var okb = peers.Receive(b.Make("net.connect", r.Clock.Now, conn).Message);
+        var okc = peers.Receive(c.Make("process.start", r.Clock.Now,
+            new Dictionary<string, string> { ["image_name"] = "x.exe", ["signer_status"] = "unsigned", ["parent_key"] = "" }).Message);
+        Expect(ok1.Code == "ACCEPTED" && okb.Code == "ACCEPTED" && okc.Code == "ACCEPTED" && r.Store.Count("peer_events") == 3,
+            "Authenticated peer events that meet their contracts are accepted and kept in peer_events");
+        Expect(okb.ClockOffsetMs == -90_000 && okb.UncertaintyMs == PeerIntake.MinUncertaintyMs,
+            "A peer 90 s ahead is recorded with an estimated offset of -90 s and the minimum uncertainty");
+
+        var unknown = new PeerSigner("peer-x", Key()).Make("net.connect", r.Clock.Now, conn).Message;
+        var replayed = a.Make("net.connect", r.Clock.Now, conn).Message;
+        bool firstReplay = peers.Receive(replayed).Accepted;
+        var forged = PeerSigner.Forge(a.Make("net.connect", r.Clock.Now, conn).Message);
+        var mismatch = new PeerSigner("peer-a", kb).Make("net.connect", r.Clock.Now, conn, sequence: 50).Message with { DeviceId = "peer-b" };
+        var garbage = new PeerMessage("peer-c", [0xff, 0x00], PeerIntake.ComputeMac(kc, [0xff, 0x00]));
+        var extra = c.Make("net.connect", r.Clock.Now, new Dictionary<string, string> { ["process_key"] = "", ["evil"] = "1" }).Message;
+        Expect(peers.Receive(unknown).Code == "PEER_UNKNOWN_DEVICE" && peers.Receive(forged).Code == "PEER_BAD_MAC"
+               && peers.Receive(mismatch).Code == "PEER_DEVICE_MISMATCH" && peers.Receive(garbage).Code == "PEER_MALFORMED"
+               && peers.Receive(extra).Code == "UNKNOWN_CRITICAL_FIELD",
+            "An unknown device, a bad MAC, a device mismatch, malformed CBOR and an unknown payload field are each refused");
+        Expect(firstReplay && peers.Receive(replayed).Code == "PEER_DUPLICATE" && Tb(r, "PEER_DUPLICATE") == 1
+               && Tb(r, "PEER_BAD_MAC") == 1 && Tb(r, "PEER_UNKNOWN_DEVICE") == 1 && Tb(r, "PEER_DEVICE_MISMATCH") == 1
+               && Tb(r, "PEER_MALFORMED") == 1 && Tb(r, "UNKNOWN_CRITICAL_FIELD") == 1,
+            "A replayed peer event is refused as a duplicate, and every refusal is a P0 trust-boundary record");
+
+        // A producer never sets priority: an envelope that claims P0 for a routine type is refused.
+        var env = a.Make("net.connect", r.Clock.Now, conn, sequence: 60).Envelope with { PriorityClass = PriorityClass.P0 };
+        var cbor = CanonicalCbor.Encode(env);
+        Expect(peers.Receive(new PeerMessage("peer-a", cbor, PeerIntake.ComputeMac(ka, cbor))).Code == "CONTRACT_VIOLATION",
+            "A peer event whose priority class is not the policy's class is refused");
+
+        Expect(r.Store.JournalHead() == head && r.Runtime.Pump() == 0 && r.Store.Count("incidents") == incidents
+               && r.Store.Count("policy_decisions") == decisions && r.Store.Count("security_events") == head,
+            "Record only: peer events, including a rename of a decoy path, add no journal entry, incident or decision");
+    }
+    {
+        using var r = new Rig();
+        var peers = new PeerIntake(r.Store, r.Ingestor, Rig.Device, r.Clock.Read);
+        byte[] k = Key(); peers.RegisterPeer("peer-a", k);
+        var a = new PeerSigner("peer-a", k);
+        peers.Receive(a.Make("net.connect", r.Clock.Now, conn).Message);            // 1
+        peers.Receive(a.Make("net.connect", r.Clock.Now, conn).Message);            // 2
+        var held = a.Make("net.connect", r.Clock.Now, conn).Message;                 // 3, held back
+        r.Clock.Now += 1000;
+        peers.Receive(a.Make("net.connect", r.Clock.Now, conn).Message);            // 4: gap 3..3 opens
+        long gap1 = (long)r.Store.Db.Scalar("SELECT MAX(gap_id) FROM peer_gaps")!;
+        r.Clock.Now += 30_000;
+        var late = peers.Receive(held);
+        Expect(late.Accepted && late.LateReason == "out_of_sequence" && (string)Gap(r, gap1)[0]! == "reconciled",
+            "A held-back event that arrives before the deadline is kept, marked late, and reconciles its gap");
+
+        a.SkipSequence(2);                                                           // 5 and 6 never sent now
+        var buffered = a.Make("net.connect", r.Clock.Now, conn, sequence: 5).Message;
+        peers.Receive(a.Make("net.connect", r.Clock.Now, conn, sequence: 7).Message); // gap 5..6 opens
+        long gap2 = (long)r.Store.Db.Scalar("SELECT MAX(gap_id) FROM peer_gaps")!;
+        r.Clock.Now += PeerIntake.GapDeadlineMs + 1;
+        int swept = peers.Sweep();
+        var afterDeadline = peers.Receive(buffered);
+        var g2 = Gap(r, gap2);
+        Expect(swept == 1 && (string)g2[0]! == "unreconciled" && (long)g2[1]! == 0 && (long)g2[2]! == 1
+               && afterDeadline.Accepted && afterDeadline.Late,
+            "A gap not filled by its deadline becomes unreconciled; an event that fills it later is still kept and marked late");
+        Expect(r.Store.Db.Query("SELECT 1 FROM peer_events WHERE device_seq IN (1,2,4,7) AND late=1").Count == 0,
+            "History is never rewritten: events received in order stay unmarked");
+    }
+    {
+        using var r = new Rig();
+        var peers = new PeerIntake(r.Store, r.Ingestor, Rig.Device, r.Clock.Read);
+        byte[] ka = Key(), kb = Key();
+        peers.RegisterPeer("peer-a", ka); peers.RegisterPeer("peer-b", kb);
+        var a = new PeerSigner("peer-a", ka); var b = new PeerSigner("peer-b", kb, clockSkewMs: 90_000);
+        peers.Receive(a.Make("net.connect", r.Clock.Now, conn).Message);
+        peers.Receive(b.Make("net.connect", r.Clock.Now, conn).Message);
+        var (m1, e1) = a.Make("net.connect", r.Clock.Now, conn);
+        peers.Receive(m1);
+        r.Clock.Now += 500;
+        var close = peers.Receive(b.Make("net.connect", r.Clock.Now, conn, causationId: e1.EventId).Message);
+        r.Clock.Now += 10_000;
+        var apart = peers.Receive(b.Make("net.connect", r.Clock.Now, conn, causationId: e1.EventId).Message);
+        var sameDevice = peers.Receive(a.Make("net.connect", r.Clock.Now, conn, causationId: e1.EventId).Message);
+        Expect(close.OrderUncertain && !apart.OrderUncertain && !sameDevice.OrderUncertain,
+            "Cross-device order is marked uncertain only when the corrected times are within the combined uncertainty");
+
+        TripDecoy(r);
+        string localId = (string)r.Store.Db.Scalar("SELECT event_id FROM security_events ORDER BY event_seq DESC LIMIT 1")!;
+        var local = peers.Receive(a.Make("net.connect", r.Clock.Now, conn, causationId: localId).Message);
+        Expect(local.OrderUncertain, "A peer event caused by a local journal event within the peer's uncertainty is order-uncertain");
+
+        // Offline for 10 minutes: buffered events reach this device late and are marked delayed.
+        var offline = new List<PeerMessage>();
+        for (int i = 0; i < 3; i++) { offline.Add(b.Make("net.connect", r.Clock.Now, conn).Message); r.Clock.Now += 200_000; }
+        var delayed = offline.Select(peers.Receive).ToList();
+        var summary = r.Store.PeerSummaries().Single(x => (string)x[0]! == "peer-b");
+        Expect(delayed.All(x => x.Accepted && x.LateReason == "delayed") && (long)summary[5]! == -90_000,
+            "Events buffered by an offline peer are kept, marked late (delayed), and do not move the clock estimate");
+    }
+}
+
 Section("End-to-end decision safety (seven agents, simulation)");
 {
     using (var r = new Rig())

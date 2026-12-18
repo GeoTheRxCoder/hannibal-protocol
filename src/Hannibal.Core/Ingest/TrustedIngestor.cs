@@ -41,6 +41,8 @@ public sealed class TrustedIngestor
         "UNKNOWN_COLLECTOR", "CHANNEL_MISMATCH", "UNKNOWN_KIND", "INVALID_SUBJECT", "INVALID_FIELDS", "BAD_MAC",
         "FOREIGN_DEVICE", "OBSERVED_IN_FUTURE", "STALE_OBSERVATION", "DUPLICATE_OR_REORDERED", "CONTRACT_VIOLATION",
         "UNKNOWN_CRITICAL_FIELD",
+        // Peer-device intake (Method Addenda item 8, slice B2): peer events are recorded only.
+        "PEER_UNKNOWN_DEVICE", "PEER_BAD_MAC", "PEER_DEVICE_MISMATCH", "PEER_MALFORMED", "PEER_DUPLICATE",
     };
 
     private sealed class Collector(string channel, string sessionId, byte[] key)
@@ -237,18 +239,32 @@ public sealed class TrustedIngestor
     }
 
     /// <summary>
+    /// Records a refusal made outside this ingestor (the peer-device intake) as a P0 trust-boundary record,
+    /// through the same P0 admission, merging and spooling rules as the ingestor's own refusals.
+    /// </summary>
+    public IngestResult RecordBoundary(string producerId, string? channel, string? kind, string? claimedDevice, string code, string? detail)
+    {
+        if (!TrustBoundaryCodes.Contains(code)) throw new ArgumentException("Not a trust-boundary code: " + code, nameof(code));
+        lock (_gate) return Boundary(producerId, channel, kind, claimedDevice, code, detail, clock());
+    }
+
+    private IngestResult Boundary(RawObservation o, string code, string? detail, long now) =>
+        Boundary(o.CollectorId, o.CaptureChannel, o.Kind, o.DeviceId, code, detail, now);
+
+    /// <summary>
     /// Records a refusal at the trust boundary as a P0 record (contract trust.boundary_violation). Claimed
     /// values are untrusted and truncated to their limits. Past the window capacity, refusals of one
     /// collector and code merge into one counted record; if the store refuses the write, the record is spooled.
     /// </summary>
-    private IngestResult Boundary(RawObservation o, string code, string? detail, long now)
+    private IngestResult Boundary(string? collectorId, string? claimedChannel, string? claimedKind, string? claimedDevice,
+        string code, string? detail, long now)
     {
         var d = Admission.Decide(PriorityClass.P0, "", now);
         Count(d, PriorityClass.P0, now);
-        string collector = CriticalPersistence.Truncate(o.CollectorId ?? "", 128);
-        string? channel = o.CaptureChannel is null ? null : CriticalPersistence.Truncate(o.CaptureChannel, 64);
-        string? kind = o.Kind is null ? null : CriticalPersistence.Truncate(o.Kind, 64);
-        string? device = o.DeviceId is null ? null : CriticalPersistence.Truncate(o.DeviceId, 128);
+        string collector = CriticalPersistence.Truncate(collectorId ?? "", 128);
+        string? channel = claimedChannel is null ? null : CriticalPersistence.Truncate(claimedChannel, 64);
+        string? kind = claimedKind is null ? null : CriticalPersistence.Truncate(claimedKind, 64);
+        string? device = claimedDevice is null ? null : CriticalPersistence.Truncate(claimedDevice, 128);
         string? why = detail is null ? null : CriticalPersistence.Truncate(detail, 256);
         string recordId = "tbv-" + Guid.NewGuid().ToString("N");
         bool merged = d.Outcome == AdmissionOutcome.MergeP0;

@@ -51,7 +51,7 @@ public sealed class HannibalStore : IDisposable
     }
 
     public static readonly string[] Schemas =
-        ["001_initial.sql", "002_evidence_provenance.sql", "003_beta_runtime.sql", "004_event_fabric.sql"];
+        ["001_initial.sql", "002_evidence_provenance.sql", "003_beta_runtime.sql", "004_event_fabric.sql", "005_agents_peers.sql"];
 
     public static HannibalStore Open(string path)
     {
@@ -197,6 +197,66 @@ public sealed class HannibalStore : IDisposable
             Enum.Parse<Hannibal.Contracts.Events.PriorityClass>((string)r[14]!), null,
             JsonSerializer.Deserialize<Dictionary<string, string>>((string)r[6]!) ?? new());
 
+    // ---- Peer devices, record only (slice B2, Method Addenda item 8) -------------------------------
+    // Written and read only by Hannibal.Core.Ingest.PeerIntake, the status snapshot and evidence export.
+    // No agent stage reads these tables.
+
+    public void InsertPeerDevice(string deviceId, long nowMs) => Db.Execute(Sql.InsertPeerDevice, deviceId, nowMs);
+    public bool PeerSeqExists(string deviceId, long seq) => Db.Scalar(Sql.PeerSeqExists, deviceId, seq) is not null;
+
+    public (string DeviceId, long Seq)? PeerKeyHolder(string idempotencyKey)
+    {
+        var r = Db.Query(Sql.PeerKeyHolder, idempotencyKey);
+        return r.Count == 0 ? null : ((string)r[0][0]!, (long)r[0][1]!);
+    }
+
+    public long PeerHighestSeq(string deviceId) => (long)Db.Scalar(Sql.PeerHighestSeq, deviceId)!;
+    public IReadOnlyList<long> PeerClockWindow(string deviceId, int size) =>
+        Db.Query(Sql.PeerClockWindow, deviceId, size).Select(r => (long)r[0]!).ToList();
+    public long PeerNextOrder() => (long)Db.Scalar(Sql.PeerNextOrder)!;
+
+    /// <summary>A peer event's device, peer-clock time, and the clock offset and uncertainty stored with it.</summary>
+    public (string DeviceId, long EventTimeMs, long OffsetMs, long UncertaintyMs)? PeerEventTime(string eventId)
+    {
+        var r = Db.Query(Sql.PeerEventTime, eventId);
+        return r.Count == 0 ? null : ((string)r[0][0]!, (long)r[0][1]!, (long)r[0][2]!, (long)r[0][3]!);
+    }
+
+    /// <summary>A local journal event's device and observed time (this device's clock). Read only.</summary>
+    public (string DeviceId, long ObservedMs)? LocalEventTime(string eventId)
+    {
+        var r = Db.Query(Sql.LocalEventTime, eventId);
+        return r.Count == 0 ? null : ((string)r[0][0]!, (long)r[0][1]!);
+    }
+
+    public void InsertPeerEvent(string deviceId, long seq, string eventId, string eventType, string producerId, string traceId,
+        string? causationId, string? correlationId, string idempotencyKey, long eventTimeMs, long collectionMs, long receivedOrder,
+        string priorityClass, string? lateReason, bool orderUncertain, long offsetMs, long uncertaintyMs, string payloadJson,
+        string envelopeSha256) =>
+        Db.Execute(Sql.InsertPeerEvent, deviceId, seq, eventId, eventType, producerId, traceId, causationId, correlationId,
+            idempotencyKey, eventTimeMs, collectionMs, receivedOrder, priorityClass, lateReason is null ? 0 : 1, lateReason,
+            orderUncertain ? 1 : 0, offsetMs, uncertaintyMs, payloadJson, envelopeSha256);
+
+    public void InsertPeerGap(string deviceId, long fromSeq, long toSeq, long openedMs, long deadlineMs) =>
+        Db.Execute(Sql.InsertPeerGap, deviceId, fromSeq, toSeq, openedMs, deadlineMs);
+
+    public (long GapId, string Status)? PeerGapFor(string deviceId, long seq)
+    {
+        var r = Db.Query(Sql.PeerGapFor, deviceId, seq, seq);
+        return r.Count == 0 ? null : ((long)r[0][0]!, (string)r[0][1]!);
+    }
+
+    public void FillPeerGap(long gapId, long nowMs) => Db.Execute(Sql.FillPeerGap, nowMs, gapId);
+    public void FillPeerGapLate(long gapId) => Db.Execute(Sql.FillPeerGapLate, gapId);
+    public int ExpirePeerGaps(long nowMs) => Db.Execute(Sql.ExpirePeerGaps, nowMs, nowMs);
+    public IReadOnlyList<object?[]> ListPeerEvents(int limit = 20_000) => Db.Query(Sql.ListPeerEvents, limit);
+    public IReadOnlyList<object?[]> ListPeerGaps() => Db.Query(Sql.ListPeerGaps);
+
+    /// <summary>Per peer device: accepted, late, order-uncertain, highest sequence, latest clock offset and
+    /// uncertainty (null before the first event), duplicates refused, all refusals, and gaps open, reconciled
+    /// and unreconciled.</summary>
+    public IReadOnlyList<object?[]> PeerSummaries() => Db.Query(Sql.PeerSummaries);
+
     public long GetOffset(string consumer) => Db.Scalar(Sql.GetOffset, consumer) as long? ?? 0;
 
     public void SetOffset(string consumer, long seq, long nowMs) => Db.Execute(Sql.UpsertOffset, consumer, seq, nowMs);
@@ -235,7 +295,7 @@ public sealed class HannibalStore : IDisposable
     {
         "graph_nodes" or "graph_edges" or "security_events" or "incidents" or "evidence_records"
             or "policy_decisions" or "containment_actions" or "canary_manifest"
-            or "event_envelopes" or "trust_boundary_events" =>
+            or "event_envelopes" or "trust_boundary_events" or "peer_devices" or "peer_events" or "peer_gaps" =>
             (long)Db.Scalar("SELECT COUNT(*) FROM " + table)!,
         _ => throw new ArgumentException("Unknown table")
     };
