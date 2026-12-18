@@ -72,10 +72,17 @@ pass, and the Windows layer builds.
 - **Corpus 0.2:** all 25 scenarios meet their expectations; `csvse check` reports no changed decision in 25 scenarios against its baseline. M015 and M016 are both 0.
 - **CBOR:** 7726 envelope hashes from a corpus-0.2 run, recomputed with `cbor2`, match.
 
+Slice B part B2: 219 core checks, the 11 policy smoke checks, the drill and 249
+Python tests pass, and the Windows layer builds.
+- **Corpus 0.1:** two runs after all B2 changes; `csvse check` reports no changed decision in 21 scenarios each time, and every new invariant holds in all 21. Channel ablation and the rollback drill (10 of 10) give the same results as slice A.
+- **Corpus 0.2 (frozen):** all 32 scenarios meet their expectations; verify OK; `csvse check` reports no changed decision in 32 scenarios against the re-recorded baseline. M015, M016, M017 and M018 are all 0. Fault scenarios: 2 crashes, 2 restarts, 0 quarantines, peak lag 0 for the stages not faulted. Peers: 26 events sent, 22 accepted, 4 refused (1 replay, 3 forgeries), 4 late, 2 order-uncertain, gaps 1 reconciled and 1 unreconciled, 0 in the journal, 0 decisions changed by peer steps.
+- **Record-only check:** a peer event deliberately leaked into the journal during development made `peer_events_record_only` fail, so the invariant can catch a leak. The leak was removed.
+- **Console:** the Agents card and the "Agent faults and peer devices" card checked in Chromium, with no page errors.
+
 These are counts on synthetic scenarios, not detection or protection rates.
 
 ## Not verified
-Nothing in this section has run on Windows 11. GitHub CI runs the CSVSE steps on Linux only; it runs the .NET tests, including the CBOR test vectors, on Windows Server, which is not Windows 11 evidence. The admission values have not been measured on any device (R17 is owed).
+Nothing in this section has run on Windows 11. Agent stages are isolated within one process only; process-level isolation needs the Windows services. GitHub CI runs the CSVSE steps on Linux only; it runs the .NET tests, including the CBOR test vectors, on Windows Server, which is not Windows 11 evidence. The admission values and B2's restart, gap and clock values have not been measured on any device (R17 is owed; decision v5-2).
 
 ---
 

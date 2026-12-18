@@ -230,9 +230,9 @@ M018 is `NOT_MEASURED` in a run with no peer scenario, such as a corpus-0.1 run.
 | Core tests | 219 passed, 0 failed. New sections: "Agent supervisor" (the unchanged work order, a slow, crashed and stalled stage, backoff doubling, quarantine, the process-tree rebuild, decision-stage authority, the offset carry-over from a pre-B2 store, the snapshot's agent view) and "Peer devices, record only" (authentication, each refusal code, duplicates, late reasons, gaps reconciled and unreconciled, clock offset, order uncertainty, record only, the snapshot's peers view) |
 | Smoke tests and drill | Pass |
 | Windows layer | Builds on Linux (type check only; not run on Windows) |
-| Python tests | Pass (see the PR for the count at the commit) |
+| Python tests | 249 passed |
 | `registry-doc --check` | Matches |
-| Corpus 0.1 | After the supervisor and harness changes, `csvse check` against the committed baseline reports no changed decision in 21 scenarios. Every new invariant holds in all 21 |
+| Corpus 0.1 | Two runs after all B2 changes; each `csvse check` against the committed baseline reports no changed decision in 21 scenarios. Every new invariant holds in all 21. Channel ablation and the rollback drill (10 of 10) give the same results as slice A |
 | Corpus 0.2 | 32 scenarios, all expectations met, verify OK. Recall 3 of 4 and benign 4 of 5 on the shared scenarios, the same as corpus 0.1. `csvse check` against the re-recorded baseline: no changed decision in 32 scenarios |
 | M017 on corpus 0.2 | 0. Fault scenarios SIM-F005, F006, F007: 2 crashes, 2 restarts, 0 quarantines; peak lag of the stages not faulted 0 |
 | M018 on corpus 0.2 | 0. 26 peer events sent, 22 accepted, 4 refused (1 replay, 3 forgeries; 0 adversarial accepted); 4 late (2 out of sequence, 2 delayed); 2 order-uncertain; gaps 1 reconciled, 1 unreconciled, 0 overdue; 0 in the journal; 0 scenarios changed by their peer steps |
