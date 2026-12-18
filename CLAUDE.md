@@ -63,7 +63,7 @@ specifications, decisions and results count only once they are committed here.
 ## Build and test
 
 ```
-pip install -r ml/requirements.txt -r evaluation/requirements.txt pytest cryptography
+pip install -r ml/requirements.txt -r evaluation/requirements.txt pytest cryptography "cbor2>=5.6,<7"
 python -m pytest -q tests/python
 dotnet run --project tests/Hannibal.Core.Tests -c Release
 dotnet run --project tests/Hannibal.SmokeTests -c Release
@@ -71,8 +71,10 @@ dotnet run --project src/Hannibal.Simulator -c Release -- drill-out
 dotnet build src/Hannibal.Windows -c Release        # type-checks the Windows layer on Linux
 python -m evaluation run --no-suites                # corpus, metrics, gate drafts, sealed evidence
 python -m evaluation validate --corpus scenarios/corpus-sim-0.1
+python -m evaluation validate --corpus scenarios/corpus-sim-0.2
+python -m evaluation run --no-suites --corpus scenarios/corpus-sim-0.2   # event-fabric corpus (draft); CI runs it too
 python -m evaluation registry-doc --check
-python -m evaluation csvse check <run>              # every scenario decision vs the committed baseline
+python -m evaluation csvse check <run>              # every scenario decision vs the committed baseline of the run's corpus
 python -m evaluation csvse ablate                   # one capture channel removed at a time
 python -m evaluation csvse rollback-drill           # known-good model restored without the failed one
 ```
@@ -81,6 +83,12 @@ python -m evaluation csvse rollback-drill           # known-good model restored 
   console action or a scheduled task for it. A `csvse check` failure is a finding.
   Record a new baseline (`csvse baseline <run>`) only for an intended, explained
   decision change: the baseline is in the protected scope.
+- Default runs and the console use corpus 0.1, which is frozen. Corpus 0.2 is corpus 0.1
+  unchanged plus event-fabric scenarios (owner decisions v4); it is a draft until slice B
+  ends. Event-fabric scenarios are excluded from detection and benign rates.
+- Event contracts in `contracts/events/` are immutable once registered: a change is a new
+  schema version with its own file and pinned hash. Admission values in
+  `priority_policy.json` are provisional (R17); priority is never set by a producer.
 
 - Build a project before using `--no-build`.
 - Windows PowerShell 5.1 does not escape embedded double quotes in native
@@ -100,8 +108,9 @@ python -m evaluation csvse rollback-drill           # known-good model restored 
 | `src/Hannibal.Core` | Journal, trusted ingestion, seven agents, ladder, decoys, simulation broker, snapshot |
 | `src/Hannibal.Simulator` | Drill and the scenario harness (`scenarios <corpus> <out>`) |
 | `scenarios/` | Declarative scenario corpora |
+| `contracts/` | Event contracts, their registry, the priority and overload policy, and canonical CBOR test vectors |
 | `evaluation/` | SPEC-001 evaluation package (metrics, gates, evidence, store, orchestrator, registry, protected scope, CSVSE) |
-| `db/` | Evaluation store schemas: `eval_001.sql` (runs, results, gates), `eval_002.sql` (releases, promotion gates, rollbacks) |
+| `db/` | Core journal schemas (`001`–`004`; `004_event_fabric.sql` holds event envelopes, trust-boundary records and intake counters) and evaluation store schemas: `eval_001.sql` (runs, results, gates), `eval_002.sql` (releases, promotion gates, rollbacks) |
 | `console/` | Lab Console (stdlib server + vanilla web UI) |
 | `kg/` | ATT&CK knowledge graph and the CTI lifecycle view |
 | `ml/` | ModelLab: detector comparison and shadow-promotion gate |

@@ -13,7 +13,8 @@ jobs:
         with: { dotnet-version: '10.0.x' }
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
-      - run: pip install -r ml/requirements.txt -r evaluation/requirements.txt pytest cryptography
+      # cbor2 is test-only: it cross-checks the canonical CBOR test vectors (owner decisions v4).
+      - run: pip install -r ml/requirements.txt -r evaluation/requirements.txt pytest cryptography 'cbor2>=5.6,<7'
       - run: python -m pytest -q tests/python
       - run: dotnet run --project tests/Hannibal.Core.Tests -c Release
       - run: dotnet run --project tests/Hannibal.SmokeTests -c Release
@@ -23,12 +24,18 @@ jobs:
       # Engineering simulation evidence only; gate outputs are drafts.
       - run: python -m evaluation registry-doc --check
       - run: python -m evaluation validate --corpus scenarios/corpus-sim-0.1
+      - run: python -m evaluation validate --corpus scenarios/corpus-sim-0.2
       - run: python -m evaluation run --no-suites --run-id ci-${{ github.run_id }}-${{ github.run_attempt }}
       - run: python -m evaluation verify ci-${{ github.run_id }}-${{ github.run_attempt }}
       # CSVSE (Method Addenda item 22; owner decisions R18-R20): every push checks that no scenario
       # decision changed against the committed baseline, then runs channel ablation and the
       # rollback drill. Engineering simulation evidence only.
       - run: python -m evaluation csvse check ci-${{ github.run_id }}-${{ github.run_attempt }} --out runs/csvse/change_validation.json
+      # Corpus 0.2 (draft; slice B): corpus 0.1 unchanged plus event-fabric scenarios, checked against
+      # its own baseline. Default runs and the console stay on corpus 0.1.
+      - run: python -m evaluation run --no-suites --corpus scenarios/corpus-sim-0.2 --run-id ci-${{ github.run_id }}-${{ github.run_attempt }}-c02
+      - run: python -m evaluation verify ci-${{ github.run_id }}-${{ github.run_attempt }}-c02
+      - run: python -m evaluation csvse check ci-${{ github.run_id }}-${{ github.run_attempt }}-c02 --out runs/csvse/change_validation_corpus-sim-0.2.json
       - run: python -m evaluation csvse ablate
       - run: python -m evaluation csvse rollback-drill
       - uses: actions/upload-artifact@v4
@@ -43,6 +50,7 @@ jobs:
             runs/ci-*/status.json
             runs/ci-*/logs/
             runs/csvse/change_validation.json
+            runs/csvse/change_validation_corpus-sim-0.2.json
             runs/csvse/ablation/ablation_report.json
             runs/csvse/ablation/logs/
             runs/csvse/rollback-drill/*.json

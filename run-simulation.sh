@@ -78,7 +78,7 @@ if [ ! -x "$VENV_PY" ]; then
 fi
 say "Installing Python requirements into .venv"
 "$VENV_PY" -m pip install --disable-pip-version-check --quiet \
-  -r ml/requirements.txt -r evaluation/requirements.txt pytest cryptography
+  -r ml/requirements.txt -r evaluation/requirements.txt pytest cryptography 'cbor2>=5.6,<7'
 
 # ------------------------------------------------------------------ 3. ATT&CK (optional)
 if [ "$WITH_ATTACK" = 1 ] && [ ! -f "$ATTACK_DB" ]; then

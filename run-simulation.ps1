@@ -113,7 +113,7 @@ if (-not (Test-Path -LiteralPath $VenvPy)) {
 }
 Say 'Installing Python requirements into .venv'
 Invoke-Checked $VenvPy @('-m', 'pip', 'install', '--disable-pip-version-check', '--quiet',
-    '-r', 'ml/requirements.txt', '-r', 'evaluation/requirements.txt', 'pytest', 'cryptography') 'pip install'
+    '-r', 'ml/requirements.txt', '-r', 'evaluation/requirements.txt', 'pytest', 'cryptography', 'cbor2>=5.6,<7') 'pip install'
 
 # ---------------------------------------------------------------- 3. ATT&CK (optional)
 if ($WithAttack -and -not (Test-Path -LiteralPath $AttackDb)) {

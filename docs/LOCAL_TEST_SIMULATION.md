@@ -131,6 +131,35 @@ Python environment the launcher created:
 All three are engineering simulation and change nothing on your PC. There is no
 console button for them (owner decision R19).
 
+### Optional: the event-fabric corpus (0.2)
+
+The launcher and the console use corpus 0.1. Corpus 0.2 holds the same 21
+scenarios plus four that flood the event intake and break event contracts
+(`docs/EVENT_FABRIC_V08.md`). To run it, validate it, and check its decisions
+against its own baseline:
+
+```powershell
+.\.venv\Scripts\python -m evaluation validate --corpus scenarios\corpus-sim-0.2
+```
+
+```powershell
+.\.venv\Scripts\python -m evaluation run --no-suites --corpus scenarios\corpus-sim-0.2
+```
+
+```powershell
+.\.venv\Scripts\python -m evaluation csvse check <run-id>
+```
+
+- The run takes longer than corpus 0.1 (a flood scenario sends a few thousand
+  synthetic events).
+- The four new scenarios (SIM-F001 to SIM-F004) are excluded from detection and
+  benign rates; the report lists them with the reason.
+- The report's M015 and M016 lines show whether any critical record was dropped,
+  any alert-class event silently discarded, or any event that breaks its contract
+  accepted. All three should be 0.
+- The capacity values behind the flood scenarios are provisional (owner decision
+  R17) and were chosen for the simulation, not measured on a PC.
+
 ## 4. Use the Lab Console
 
 | View | What it shows |

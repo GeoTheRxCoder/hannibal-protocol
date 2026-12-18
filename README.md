@@ -42,14 +42,15 @@ Start here:
 | `src/Hannibal.Windows.Etw` | ETW collectors (TraceEvent) | Written; validate on Windows |
 | `src/Hannibal.CoreService`, `src/Hannibal.ContainmentBroker` | Windows service hosts | Written; validate on Windows |
 | `src/Hannibal.Desktop` | WPF dashboard (brand guide v1.0) | Written; validate on Windows |
-| `db/` | SQLite migrations 001–003, broker schema, evaluation store `eval_001.sql` and `eval_002.sql` (releases, promotion gates, rollbacks) | Yes |
+| `db/` | SQLite migrations 001–004 (004: event envelopes, trust-boundary records, intake counters), broker schema, evaluation store `eval_001.sql` and `eval_002.sql` (releases, promotion gates, rollbacks) | Yes |
 | `ml/` | Trainer, evaluator, detector comparison, shadow gate | Yes |
 | `graph/` | Python time-respecting investigator | Yes |
 | `kg/` | ATT&CK knowledge-graph builder, rule map, CTI lifecycle view | Yes |
 | `tools/` | Offline signing, indicator payloads, beta bootstrap, dashboard preview renderer | Yes |
 | `docs/images/` | Dashboard preview rendered from a drill snapshot | Yes |
 | `deploy/` | publish / install / uninstall (PowerShell) | Written; validate on Windows |
-| `scenarios/` | Declarative scenario corpus `corpus-sim-0.1` (benign, malicious, evidence-independence and telemetry negatives) | Yes |
+| `scenarios/` | Declarative scenario corpora: `corpus-sim-0.1` (benign, malicious, evidence-independence and telemetry negatives; the default) and `corpus-sim-0.2` (draft: 0.1 unchanged plus event-fabric scenarios) | Yes |
+| `contracts/` | Event contracts and their registry, the event priority and overload policy, canonical CBOR test vectors | Yes |
 | `evaluation/` | SPEC-001 evaluation: schemas, metrics, gate drafts, evidence sealing, store, run orchestrator, registry, protected scope, CSVSE | Yes |
 | `console/` | Lab Console: local web UI and loopback-only server for runs, results, gates and lifecycle | Yes |
 | `docs/spec/` | SPEC-001 chapters, imported verbatim | — |
@@ -66,7 +67,7 @@ python -m evaluation run            # all of the above + corpus, metrics, gate d
 python -m console.server            # Lab Console on http://127.0.0.1:8765/
 ```
 
-Python packages: `pip install -r ml/requirements.txt -r evaluation/requirements.txt pytest cryptography`.
+Python packages: `pip install -r ml/requirements.txt -r evaluation/requirements.txt pytest cryptography "cbor2>=5.6,<7"` (`cbor2` is used by the tests only).
 
 On Windows: `python tools/bootstrap_beta_signing.py`, then `pwsh deploy/publish.ps1`.
 

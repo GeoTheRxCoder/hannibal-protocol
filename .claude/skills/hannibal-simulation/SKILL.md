@@ -19,7 +19,8 @@ reporting results:
 
 - .NET 10 SDK (`dotnet --list-sdks` shows `10.x`) and Python 3.11 or newer.
 - Python packages:
-  `pip install -r ml/requirements.txt -r evaluation/requirements.txt pytest cryptography`
+  `pip install -r ml/requirements.txt -r evaluation/requirements.txt pytest cryptography "cbor2>=5.6,<7"`
+  (`cbor2` is test-only: it cross-checks the canonical CBOR test vectors)
   (the launchers do this inside `.venv`).
 - Optional: the ATT&CK knowledge graph at `.cache/attack-kg.db`, for lifecycle
   hypotheses. Build it with `--with-attack` / `-WithAttack`, or by hand:
@@ -47,17 +48,17 @@ only on a Windows 11 client (`windows_11_client: true`).
 | Step | Command | Expect |
 | --- | --- | --- |
 | Python tests | `python -m pytest -q tests/python` | all pass |
-| Core tests | `dotnet run --project tests/Hannibal.Core.Tests -c Release` | `146 passed, 0 failed` (or more) |
+| Core tests | `dotnet run --project tests/Hannibal.Core.Tests -c Release` | `187 passed, 0 failed` (or more) |
 | Smoke tests | `dotnet run --project tests/Hannibal.SmokeTests -c Release` | `All safety policy smoke checks passed.` |
 | Drill | `dotnet run --project src/Hannibal.Simulator -c Release -- drill-out` | completes; audit chains intact. Writes `drill-out/` (git-ignored) |
 | Windows layer type-check | `dotnet build src/Hannibal.Windows -c Release` | succeeds on Linux too |
-| Corpus validation | `python -m evaluation validate --corpus scenarios/corpus-sim-0.1` | valid |
-| Full evaluation run | `python -m evaluation run [--no-suites] [--attack-db .cache/attack-kg.db] [--run-id X]` | every step `passed`; prints the run folder |
+| Corpus validation | `python -m evaluation validate --corpus scenarios/corpus-sim-0.1` (and `corpus-sim-0.2`) | valid |
+| Full evaluation run | `python -m evaluation run [--no-suites] [--attack-db .cache/attack-kg.db] [--run-id X] [--corpus scenarios/corpus-sim-0.2]` | every step `passed`; prints the run folder. Default corpus: 0.1 |
 | Recompute a run | `python -m evaluation compute <run-id-or-dir>` | rewrites `derived/` |
 | Gate drafts | `python -m evaluation gate-draft <run> [--gate G2] [--bundle]` | drafts only |
 | Verify evidence | `python -m evaluation verify <run>` | `ok: true` unless files changed after sealing |
 | Registry document | `python -m evaluation registry-doc --check` | matches; else regenerate without `--check` |
-| CSVSE change validation | `python -m evaluation csvse check <run> [--out file.json]` | `no decision changed in 21 scenarios`; exit 1 lists every changed field |
+| CSVSE change validation | `python -m evaluation csvse check <run> [--out file.json]` | `no decision changed in 21 scenarios` (25 on corpus 0.2); exit 1 lists every changed field |
 | CSVSE channel ablation | `python -m evaluation csvse ablate [--channels a,b] [--build]` | one line per channel; `runs/csvse/ablation/ablation_report.json` |
 | CSVSE rollback drill | `python -m evaluation csvse rollback-drill [--build]` | every check `PASS`; `runs/csvse/rollback-drill/` |
 | Lifecycle evaluation | `python -m kg.lifecycle evaluate --kg .cache/attack-kg.db` | hit@1/hit@3 against two baselines |
@@ -87,9 +88,19 @@ Baseline on corpus-sim-0.1:
 
 A change in any of these is a finding: explain it before you accept it.
 `python -m evaluation csvse check <run>` checks every scenario decision against
-`evaluation/registry/baselines/corpus-sim-0.1.json`. That file is in the
-protected scope: record a new baseline (`csvse baseline <run>`) only for an
+the baseline of the run's corpus, `evaluation/registry/baselines/<corpus>.json`.
+Those files are in the protected scope: record a new baseline (`csvse baseline <run>`) only for an
 intended, explained decision change, and say so in the commit.
+
+Corpus-sim-0.2 (draft, owner decisions v4) is corpus 0.1 unchanged plus the
+event-fabric scenarios SIM-F001–F004. On it:
+- The 21 shared scenarios make the same decisions as on corpus 0.1.
+- SIM-F001–F004 are excluded from detection and benign rates and listed as `event_fabric`.
+- M015 (P0 dropped plus alert-class events silently discarded) is 0. M016 (events breaking their contract that were accepted) is 0.
+- Every scenario checks three invariants: `p0_never_dropped`, `no_silent_alert_discard` and `journal_meets_contracts`.
+- The `intake` block of each scenario in `scenario_checks.json` and `scenarios/<SIM-ID>/evidence.json`, and each scenario's `events.json` (envelopes with their SHA-256), show what the intake did.
+
+The design is in `docs/EVENT_FABRIC_V08.md`. The admission values are provisional (R17).
 
 Channel ablation on corpus-sim-0.1 (counts, not rates), over the 15 scenarios
 whose ground truth is malicious (the M, N and T families): removing

@@ -1,9 +1,9 @@
-# Unreleased: 0.8 work (Method Addenda, slice A)
+# Unreleased: 0.8 work (Method Addenda, slice A and slice B part B1)
 
 Still a simulation beta, still version 0.7.0-beta.1. Built against the owner's
 decisions v2 (`docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v2.md`), which
-accept every recommendation in review questions R1–R25. No effector, no native
-Windows claim, no new console action.
+accept every recommendation in review questions R1–R25, and decisions v4, which
+start slice B. No effector, no native Windows claim, no new console action.
 
 ## New
 - **Self-improvement boundary** (addenda item 2, R4, R5):
@@ -23,6 +23,16 @@ Windows claim, no new console action.
 
   All three run on every CI push. There is no console action and no scheduled task.
 
+### Slice B, part B1: event fabric (addenda items 3 and 7, decisions v4)
+Design note: `docs/EVENT_FABRIC_V08.md`.
+- **Event envelope** on every journal entry (`db/004_event_fabric.sql`): producer, device sequence, causation, trace, correlation, idempotency key, event and collection times, priority class, and the SHA-256 of the envelope's canonical CBOR (`System.Formats.Cbor`, MIT). The journal and IPC stay JSON; event IDs are unchanged (R9). The data class stays empty until the owner defines C0–C4 (R7).
+- **Event contracts** (`contracts/events/`): one schema per event type with an immutable, hash-pinned registry. An event that breaks its contract, carries an undeclared field or sets its own priority is refused before the journal and recorded as a P0 trust-boundary record. Shared test vectors (`contracts/test-vectors/events.json`) are checked by the .NET tests and, with `cbor2` (MIT, test only), by the Python tests.
+- **Priority and overload** (`contracts/events/priority_policy.json`, `AdmissionControl`): P0–P3 by event type. Under overload, routine events (P3) are merged or sampled out with counts; alert-class events (P1, P2) are never merged or sampled and are refused only explicitly (`OVERLOAD_REJECTED`) and counted; P0 records are never dropped. The window, capacity, reserve and overflow values are provisional until the owner sets them (R17). Below the threshold nothing changes.
+- **Degraded-security state:** if a critical write fails, Core says so in the status snapshot and keeps the records in a hash-chained spool beside the database, then verifies and replays them. A spool that does not verify is set aside for review and recorded. New trust gate "Critical-event persistence" and a read-only "Event intake" card in the Lab Console.
+- **Corpus 0.2, draft** (`scenarios/corpus-sim-0.2/`): the 21 corpus-0.1 scenarios unchanged plus SIM-F001–F004 (routine flood, forged flood, alert flood past the hard cap, contract violations). Event-fabric scenarios are excluded from detection and benign rates and listed. Its own CSVSE baseline. Default runs and the console stay on corpus 0.1; CI runs both.
+- **Harness:** a `flood` step, contract probes, an `intake` expectation, and three invariants checked in every scenario: no P0 record dropped, no alert-class event silently discarded, every journaled envelope meets its contract. Each scenario's envelopes are sealed into its evidence (`events.json`).
+- **Metrics M015 and M016** (provisional, gate "Report"): event priority integrity under overload, and event contract conformance.
+
 ## Fixed
 - The evaluation store accepted a "signed" gate decision with no reviewer, no owner or no release scope. `eval_001.sql`'s checks use `length(x) > 0`, which SQL's three-valued logic passes when `x` is NULL. New triggers in `eval_002.sql` refuse it, in new and existing stores alike.
 
@@ -41,13 +51,21 @@ The rollback drill also now writes a failing receipt instead of crashing if a bu
 Channel ablation on corpus-sim-0.1 covers the 15 scenarios whose ground truth is malicious. Without `etw-kernel-file`, 1 of 15 is detected, against 14 of 15 with every channel. Without `file-hash-probe`, SIM-M003 is lost. No other channel changes a detection. The corpus leans heavily on decoy file access, and corpus 0.2 (R25) should widen it. These are counts on synthetic scenarios, not detection rates.
 
 ## Verified in the build environment (Linux, .NET 10, Python 3.13)
-146 core checks, 11 policy smoke checks, 160 Python tests. A full evaluation run
-with CSVSE change validation (21 of 21 scenarios unchanged), channel ablation
-and the rollback drill (10 of 10 checks). Two separate harness runs gave
-identical decisions.
+Slice A: 146 core checks, 11 policy smoke checks, 160 Python tests. A full
+evaluation run with CSVSE change validation (21 of 21 scenarios unchanged),
+channel ablation and the rollback drill (10 of 10 checks). Two separate harness
+runs gave identical decisions.
+
+Slice B part B1: 187 core checks, the policy smoke checks and 218 Python tests
+pass, and the Windows layer builds.
+- **Corpus 0.1:** three runs; `csvse check` reports no changed decision in 21 scenarios each time. Channel ablation and the rollback drill give the same results as slice A.
+- **Corpus 0.2:** all 25 scenarios meet their expectations; `csvse check` reports no changed decision in 25 scenarios against its baseline. M015 and M016 are both 0.
+- **CBOR:** 7726 envelope hashes from a corpus-0.2 run, recomputed with `cbor2`, match.
+
+These are counts on synthetic scenarios, not detection or protection rates.
 
 ## Not verified
-Nothing in this section has run on Windows 11. GitHub CI runs the CSVSE steps on Linux only.
+Nothing in this section has run on Windows 11. GitHub CI runs the CSVSE steps on Linux only; it runs the .NET tests, including the CBOR test vectors, on Windows Server, which is not Windows 11 evidence. The admission values have not been measured on any device (R17 is owed).
 
 ---
 
