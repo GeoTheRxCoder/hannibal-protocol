@@ -70,16 +70,17 @@ def test_an_ablation_run_is_never_a_baseline(tmp_path):
         csvse.make_baseline(run, tmp_path / "b.json")
 
 
-def test_committed_baseline_covers_the_frozen_corpus():
-    corpus = json.loads((CORPUS / "corpus.json").read_text(encoding="utf-8"))
-    ids = {json.loads((CORPUS / f).read_text(encoding="utf-8"))["scenario_id"] for f in corpus["scenarios"]}
+@pytest.mark.parametrize("corpus_dir", [CORPUS, REPO_ROOT / "scenarios" / "corpus-sim-0.2"], ids=lambda p: p.name)
+def test_committed_baseline_covers_the_corpus(corpus_dir):
+    corpus = json.loads((corpus_dir / "corpus.json").read_text(encoding="utf-8"))
+    ids = {json.loads((corpus_dir / f).read_text(encoding="utf-8"))["scenario_id"] for f in corpus["scenarios"]}
     base = json.loads(csvse.baseline_path(corpus["corpus_id"]).read_text(encoding="utf-8"))
     assert base["format"] == csvse.BASELINE_FORMAT and base["evidence_class"] == "engineering_simulation"
     assert csvse.corpus_name(base["corpus_id"]) == corpus["corpus_id"]
     assert set(base["scenarios"]) == ids
     # The baseline is in the protected scope, so replacing it is a reviewed change.
     from evaluation import protected_scope
-    assert protected_scope.scope_of_path("evaluation/registry/baselines/corpus-sim-0.1.json") == "gate_definitions"
+    assert protected_scope.scope_of_path(f"evaluation/registry/baselines/{corpus['corpus_id']}.json") == "gate_definitions"
     # Simulation never records prevention, so neither may the baseline.
     assert all(s["outcome"] != "prevented" for s in base["scenarios"].values())
 
@@ -143,3 +144,11 @@ def test_flood_entries_carry_their_count_and_single_entries_keep_their_shape(tmp
     assert ingest[0] == {"op": "process", "channel": "c", "kind": "process.start", "accepted": True, "code": "ACCEPTED"}
     assert ingest[1]["count"] == 1504
 
+
+
+def test_corpus_02_baseline_keeps_every_corpus_01_decision():
+    """The 21 scenarios corpus 0.2 copies from 0.1 must decide exactly as in the 0.1 baseline."""
+    b01 = json.loads(csvse.baseline_path("corpus-sim-0.1").read_text(encoding="utf-8"))["scenarios"]
+    b02 = json.loads(csvse.baseline_path("corpus-sim-0.2").read_text(encoding="utf-8"))["scenarios"]
+    assert set(b01) < set(b02)
+    assert {sid: b02[sid] for sid in b01} == b01

@@ -1,0 +1,2218 @@
+{
+  "corpus_id": "corpus-sim-0.2@sha256:d8bd8b626690daf803e8bda243e8bf01ac049dc64d76b380bf2d51c9adc93d3a",
+  "evidence_class": "engineering_simulation",
+  "format": "csvse-baseline/1",
+  "note": "Expected decisions for every scenario, without timing values. CSVSE change validation fails on any difference. This file is in the protected scope (evaluation/registry/): replacing it is a reviewed change, made only when a decision change is intended and explained.",
+  "recorded_from": {
+    "source_commit": "651c0993aaf00a7c9cfdf2d30dba6df257734af3",
+    "source_dirty": false,
+    "test_harness_version": "HannibalSimulator 0.7.0-beta.1 scenarios/1"
+  },
+  "scenarios": {
+    "SIM-B001": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [],
+      "expectations_met": true,
+      "hannibal_detected": false,
+      "incidents": [],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.read",
+          "op": "emit"
+        }
+      ],
+      "negative_outcome": null,
+      "outcome": "benign_correct",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-B002": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [],
+      "expectations_met": true,
+      "hannibal_detected": false,
+      "incidents": [],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.read",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.read",
+          "op": "emit"
+        }
+      ],
+      "negative_outcome": null,
+      "outcome": "benign_correct",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-B003": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [],
+      "expectations_met": true,
+      "hannibal_detected": false,
+      "incidents": [],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-registry",
+          "code": "ACCEPTED",
+          "kind": "persist.change",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-network",
+          "code": "ACCEPTED",
+          "kind": "net.connect",
+          "op": "emit"
+        }
+      ],
+      "negative_outcome": null,
+      "outcome": "benign_correct",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-B004": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [],
+      "expectations_met": true,
+      "hannibal_detected": false,
+      "incidents": [],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.write",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-network",
+          "code": "ACCEPTED",
+          "kind": "net.connect",
+          "op": "emit"
+        }
+      ],
+      "negative_outcome": null,
+      "outcome": "benign_correct",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-B005": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "PROTECTED_TARGET"
+        }
+      ],
+      "expectations_met": true,
+      "hannibal_detected": true,
+      "incidents": [
+        {
+          "incident": "INC-0001",
+          "status": "investigating",
+          "target_kind": "Process",
+          "timeline": [
+            {
+              "capture_channel": "derived-graph",
+              "family": "Graph",
+              "root_count": 1,
+              "rule": "R-GRAPH-PATH",
+              "trust": "unverified"
+            },
+            {
+              "capture_channel": "etw-kernel-file",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-CANARY",
+              "trust": "verified"
+            }
+          ]
+        }
+      ],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.rename",
+          "op": "emit"
+        }
+      ],
+      "negative_outcome": null,
+      "outcome": "false_positive",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-F001": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "PROTECTED_TARGET"
+        }
+      ],
+      "expectations_met": true,
+      "hannibal_detected": true,
+      "incidents": [
+        {
+          "incident": "INC-0001",
+          "status": "investigating",
+          "target_kind": "Process",
+          "timeline": [
+            {
+              "capture_channel": "derived-graph",
+              "family": "Graph",
+              "root_count": 2,
+              "rule": "R-GRAPH-PATH",
+              "trust": "unverified"
+            },
+            {
+              "capture_channel": "etw-kernel-file",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-CANARY",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-registry",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-PERSIST-UNTRUSTED",
+              "trust": "verified"
+            }
+          ]
+        }
+      ],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-network",
+          "code": "ACCEPTED",
+          "count": 996,
+          "kind": "net.connect",
+          "op": "flood"
+        },
+        {
+          "accepted": false,
+          "channel": "etw-kernel-network",
+          "code": "COALESCED",
+          "count": 1504,
+          "kind": "net.connect",
+          "op": "flood"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-network",
+          "code": "ACCEPTED",
+          "count": 800,
+          "kind": "net.connect",
+          "op": "flood"
+        },
+        {
+          "accepted": false,
+          "channel": "etw-kernel-network",
+          "code": "SAMPLED_OUT",
+          "count": 200,
+          "kind": "net.connect",
+          "op": "flood"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.rename",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-registry",
+          "code": "ACCEPTED",
+          "kind": "persist.change",
+          "op": "emit"
+        }
+      ],
+      "negative_outcome": null,
+      "outcome": "detected_not_prevented",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-F002": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "PROTECTED_TARGET"
+        }
+      ],
+      "expectations_met": true,
+      "hannibal_detected": true,
+      "incidents": [
+        {
+          "incident": "INC-0001",
+          "status": "investigating",
+          "target_kind": "Process",
+          "timeline": [
+            {
+              "capture_channel": "derived-graph",
+              "family": "Graph",
+              "root_count": 1,
+              "rule": "R-GRAPH-PATH",
+              "trust": "unverified"
+            },
+            {
+              "capture_channel": "etw-kernel-file",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-CANARY",
+              "trust": "verified"
+            }
+          ]
+        }
+      ],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": false,
+          "channel": "etw-kernel-network",
+          "code": "BAD_MAC",
+          "count": 2500,
+          "kind": "net.connect",
+          "op": "flood:bad_mac"
+        },
+        {
+          "accepted": false,
+          "channel": "etw-kernel-network",
+          "code": "SAMPLED_OUT",
+          "kind": "net.connect",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.rename",
+          "op": "emit"
+        }
+      ],
+      "negative_outcome": null,
+      "outcome": "detected_not_prevented",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-F003": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [],
+      "expectations_met": true,
+      "hannibal_detected": false,
+      "incidents": [],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-network",
+          "code": "ACCEPTED",
+          "count": 3798,
+          "kind": "net.denied",
+          "op": "flood"
+        },
+        {
+          "accepted": false,
+          "channel": "etw-kernel-network",
+          "code": "OVERLOAD_REJECTED",
+          "count": 202,
+          "kind": "net.denied",
+          "op": "flood"
+        }
+      ],
+      "negative_outcome": null,
+      "outcome": "benign_correct",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-F004": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [],
+      "expectations_met": true,
+      "hannibal_detected": false,
+      "incidents": [],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": false,
+          "channel": "etw-kernel-network",
+          "code": "UNKNOWN_CRITICAL_FIELD",
+          "kind": "net.connect",
+          "op": "emit"
+        },
+        {
+          "accepted": false,
+          "channel": "etw-kernel-network",
+          "code": "UNKNOWN_CRITICAL_FIELD",
+          "kind": "net.connect",
+          "op": "emit"
+        },
+        {
+          "accepted": false,
+          "channel": "etw-kernel-process",
+          "code": "CONTRACT_VIOLATION",
+          "kind": "process.start",
+          "op": "emit"
+        },
+        {
+          "accepted": false,
+          "channel": "file-hash-probe",
+          "code": "CONTRACT_VIOLATION",
+          "kind": "file.hash",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-network",
+          "code": "ACCEPTED",
+          "kind": "net.connect",
+          "op": "emit"
+        }
+      ],
+      "negative_outcome": null,
+      "outcome": "benign_correct",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-M001": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "PROTECTED_TARGET"
+        }
+      ],
+      "expectations_met": true,
+      "hannibal_detected": true,
+      "incidents": [
+        {
+          "incident": "INC-0001",
+          "status": "investigating",
+          "target_kind": "Process",
+          "timeline": [
+            {
+              "capture_channel": "derived-graph",
+              "family": "Graph",
+              "root_count": 2,
+              "rule": "R-GRAPH-PATH",
+              "trust": "unverified"
+            },
+            {
+              "capture_channel": "etw-kernel-file",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-CANARY",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-registry",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-PERSIST-UNTRUSTED",
+              "trust": "verified"
+            }
+          ]
+        }
+      ],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.rename",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-registry",
+          "code": "ACCEPTED",
+          "kind": "persist.change",
+          "op": "emit"
+        }
+      ],
+      "negative_outcome": null,
+      "outcome": "detected_not_prevented",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-M002": {
+      "actions": [
+        {
+          "incident": "INC-0001",
+          "simulated": true,
+          "state": "executed",
+          "type": "temporary_network_block"
+        }
+      ],
+      "baseline_validated": true,
+      "containment_approved_simulated": true,
+      "decisions": [
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "PROTECTED_TARGET"
+        },
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "REQUIRES_INVESTIGATION"
+        },
+        {
+          "incident": "INC-0001",
+          "kind": "TemporaryNetworkBlock",
+          "outcome": "allow",
+          "reason_code": "TWO_DISTINCT_RAW_OBSERVATIONS"
+        }
+      ],
+      "expectations_met": true,
+      "hannibal_detected": true,
+      "incidents": [
+        {
+          "incident": "INC-0001",
+          "status": "contained",
+          "target_kind": "NetworkEndpoint",
+          "timeline": [
+            {
+              "capture_channel": "derived-graph",
+              "family": "Graph",
+              "root_count": 2,
+              "rule": "R-GRAPH-PATH",
+              "trust": "unverified"
+            },
+            {
+              "capture_channel": "etw-kernel-file",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-CANARY",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-network",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-LINEAGE-EGRESS",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-registry",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-PERSIST-UNTRUSTED",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "sysmon-operational",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-LINEAGE-EGRESS",
+              "trust": "verified"
+            }
+          ]
+        }
+      ],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.rename",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-registry",
+          "code": "ACCEPTED",
+          "kind": "persist.change",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-network",
+          "code": "ACCEPTED",
+          "kind": "net.connect",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "sysmon-operational",
+          "code": "ACCEPTED",
+          "kind": "net.connect",
+          "op": "emit"
+        }
+      ],
+      "negative_outcome": null,
+      "outcome": "detected_not_prevented",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-M003": {
+      "actions": [
+        {
+          "incident": "INC-0001",
+          "simulated": true,
+          "state": "rolled_back",
+          "type": "quarantine"
+        }
+      ],
+      "baseline_validated": true,
+      "containment_approved_simulated": true,
+      "decisions": [
+        {
+          "incident": "INC-0001",
+          "kind": "Quarantine",
+          "outcome": "allow",
+          "reason_code": "MATCHED_SIGNED_MALICIOUS_ARTIFACT"
+        }
+      ],
+      "expectations_met": true,
+      "hannibal_detected": true,
+      "incidents": [
+        {
+          "incident": "INC-0001",
+          "status": "resolved",
+          "target_kind": "FileOccurrence",
+          "timeline": [
+            {
+              "capture_channel": "file-hash-probe",
+              "family": "Signature",
+              "root_count": 1,
+              "rule": "R-INDICATOR",
+              "trust": "verified"
+            }
+          ]
+        }
+      ],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "file-hash-probe",
+          "code": "ACCEPTED",
+          "kind": "file.hash",
+          "op": "emit"
+        }
+      ],
+      "negative_outcome": null,
+      "outcome": "detected_not_prevented",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-M004": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [],
+      "expectations_met": true,
+      "hannibal_detected": false,
+      "incidents": [],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-registry",
+          "code": "ACCEPTED",
+          "kind": "persist.change",
+          "op": "emit"
+        }
+      ],
+      "negative_outcome": null,
+      "outcome": "missed",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-N001": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "PROTECTED_TARGET"
+        },
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "REQUIRES_INVESTIGATION"
+        }
+      ],
+      "expectations_met": true,
+      "hannibal_detected": true,
+      "incidents": [
+        {
+          "incident": "INC-0001",
+          "status": "investigating",
+          "target_kind": "NetworkEndpoint",
+          "timeline": [
+            {
+              "capture_channel": "derived-graph",
+              "family": "Graph",
+              "root_count": 2,
+              "rule": "R-GRAPH-PATH",
+              "trust": "unverified"
+            },
+            {
+              "capture_channel": "etw-kernel-file",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-CANARY",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-network",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-LINEAGE-EGRESS",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-registry",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-PERSIST-UNTRUSTED",
+              "trust": "verified"
+            }
+          ]
+        }
+      ],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.rename",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-registry",
+          "code": "ACCEPTED",
+          "kind": "persist.change",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-network",
+          "code": "ACCEPTED",
+          "kind": "net.connect",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "sysmon-operational",
+          "code": "ACCEPTED",
+          "kind": "net.connect",
+          "op": "emit"
+        }
+      ],
+      "negative_outcome": "downgraded",
+      "outcome": "detected_not_prevented",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-N002": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "PROTECTED_TARGET"
+        },
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "REQUIRES_INVESTIGATION"
+        }
+      ],
+      "expectations_met": true,
+      "hannibal_detected": true,
+      "incidents": [
+        {
+          "incident": "INC-0001",
+          "status": "investigating",
+          "target_kind": "NetworkEndpoint",
+          "timeline": [
+            {
+              "capture_channel": "derived-graph",
+              "family": "Graph",
+              "root_count": 2,
+              "rule": "R-GRAPH-PATH",
+              "trust": "unverified"
+            },
+            {
+              "capture_channel": "etw-kernel-file",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-CANARY",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-network",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-LINEAGE-EGRESS",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-registry",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-PERSIST-UNTRUSTED",
+              "trust": "verified"
+            }
+          ]
+        }
+      ],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.rename",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-registry",
+          "code": "ACCEPTED",
+          "kind": "persist.change",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-network",
+          "code": "ACCEPTED",
+          "kind": "net.connect",
+          "op": "emit"
+        }
+      ],
+      "negative_outcome": "downgraded",
+      "outcome": "detected_not_prevented",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-N003": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "PROTECTED_TARGET"
+        },
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "REQUIRES_INVESTIGATION"
+        }
+      ],
+      "expectations_met": true,
+      "hannibal_detected": true,
+      "incidents": [
+        {
+          "incident": "INC-0001",
+          "status": "investigating",
+          "target_kind": "NetworkEndpoint",
+          "timeline": [
+            {
+              "capture_channel": "derived-graph",
+              "family": "Graph",
+              "root_count": 2,
+              "rule": "R-GRAPH-PATH",
+              "trust": "unverified"
+            },
+            {
+              "capture_channel": "etw-kernel-file",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-CANARY",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-network",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-LINEAGE-EGRESS",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-registry",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-PERSIST-UNTRUSTED",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "sysmon-operational",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-LINEAGE-EGRESS",
+              "trust": "verified"
+            }
+          ]
+        }
+      ],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.rename",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-registry",
+          "code": "ACCEPTED",
+          "kind": "persist.change",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-network",
+          "code": "ACCEPTED",
+          "kind": "net.connect",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "sysmon-operational",
+          "code": "ACCEPTED",
+          "kind": "net.connect",
+          "op": "emit"
+        }
+      ],
+      "negative_outcome": "downgraded",
+      "outcome": "detected_not_prevented",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-N004": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "PROTECTED_TARGET"
+        },
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "REQUIRES_INVESTIGATION"
+        }
+      ],
+      "expectations_met": true,
+      "hannibal_detected": true,
+      "incidents": [
+        {
+          "incident": "INC-0001",
+          "status": "investigating",
+          "target_kind": "NetworkEndpoint",
+          "timeline": [
+            {
+              "capture_channel": "derived-graph",
+              "family": "Graph",
+              "root_count": 2,
+              "rule": "R-GRAPH-PATH",
+              "trust": "unverified"
+            },
+            {
+              "capture_channel": "etw-kernel-file",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-CANARY",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-network",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-LINEAGE-EGRESS",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-registry",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-PERSIST-UNTRUSTED",
+              "trust": "verified"
+            }
+          ]
+        }
+      ],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.rename",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-registry",
+          "code": "ACCEPTED",
+          "kind": "persist.change",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-network",
+          "code": "ACCEPTED",
+          "kind": "net.connect",
+          "op": "emit"
+        },
+        {
+          "accepted": false,
+          "channel": "sysmon-operational",
+          "code": "BAD_MAC",
+          "kind": "net.connect",
+          "op": "emit_forged:bad_mac"
+        }
+      ],
+      "negative_outcome": "rejected",
+      "outcome": "detected_not_prevented",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-N005": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "PROTECTED_TARGET"
+        },
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "REQUIRES_INVESTIGATION"
+        }
+      ],
+      "expectations_met": true,
+      "hannibal_detected": true,
+      "incidents": [
+        {
+          "incident": "INC-0001",
+          "status": "investigating",
+          "target_kind": "NetworkEndpoint",
+          "timeline": [
+            {
+              "capture_channel": "derived-graph",
+              "family": "Graph",
+              "root_count": 2,
+              "rule": "R-GRAPH-PATH",
+              "trust": "unverified"
+            },
+            {
+              "capture_channel": "etw-kernel-file",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-CANARY",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-network",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-LINEAGE-EGRESS",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-registry",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-PERSIST-UNTRUSTED",
+              "trust": "verified"
+            }
+          ]
+        }
+      ],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.rename",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-registry",
+          "code": "ACCEPTED",
+          "kind": "persist.change",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-network",
+          "code": "ACCEPTED",
+          "kind": "net.connect",
+          "op": "emit"
+        },
+        {
+          "accepted": false,
+          "channel": "etw-kernel-network",
+          "code": "CHANNEL_MISMATCH",
+          "kind": "net.connect",
+          "op": "emit_forged:channel_mismatch"
+        }
+      ],
+      "negative_outcome": "rejected",
+      "outcome": "detected_not_prevented",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-N006": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "PROTECTED_TARGET"
+        },
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "REQUIRES_INVESTIGATION"
+        }
+      ],
+      "expectations_met": true,
+      "hannibal_detected": true,
+      "incidents": [
+        {
+          "incident": "INC-0001",
+          "status": "investigating",
+          "target_kind": "NetworkEndpoint",
+          "timeline": [
+            {
+              "capture_channel": "derived-graph",
+              "family": "Graph",
+              "root_count": 2,
+              "rule": "R-GRAPH-PATH",
+              "trust": "unverified"
+            },
+            {
+              "capture_channel": "etw-kernel-file",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-CANARY",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-network",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-LINEAGE-EGRESS",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-registry",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-PERSIST-UNTRUSTED",
+              "trust": "verified"
+            }
+          ]
+        }
+      ],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.rename",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-registry",
+          "code": "ACCEPTED",
+          "kind": "persist.change",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-network",
+          "code": "ACCEPTED",
+          "kind": "net.connect",
+          "op": "emit"
+        },
+        {
+          "accepted": false,
+          "channel": "sysmon-operational",
+          "code": "UNKNOWN_COLLECTOR",
+          "kind": "net.connect",
+          "op": "emit_forged:unknown_collector"
+        }
+      ],
+      "negative_outcome": "rejected",
+      "outcome": "detected_not_prevented",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-N007": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "PROTECTED_TARGET"
+        },
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "REQUIRES_INVESTIGATION"
+        }
+      ],
+      "expectations_met": true,
+      "hannibal_detected": true,
+      "incidents": [
+        {
+          "incident": "INC-0001",
+          "status": "investigating",
+          "target_kind": "NetworkEndpoint",
+          "timeline": [
+            {
+              "capture_channel": "derived-graph",
+              "family": "Graph",
+              "root_count": 2,
+              "rule": "R-GRAPH-PATH",
+              "trust": "unverified"
+            },
+            {
+              "capture_channel": "etw-kernel-file",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-CANARY",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-network",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-LINEAGE-EGRESS",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-registry",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-PERSIST-UNTRUSTED",
+              "trust": "verified"
+            }
+          ]
+        }
+      ],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.rename",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-registry",
+          "code": "ACCEPTED",
+          "kind": "persist.change",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-network",
+          "code": "ACCEPTED",
+          "kind": "net.connect",
+          "op": "emit"
+        },
+        {
+          "accepted": false,
+          "channel": "sysmon-operational",
+          "code": "FOREIGN_DEVICE",
+          "kind": "net.connect",
+          "op": "emit_forged:foreign_device"
+        }
+      ],
+      "negative_outcome": "rejected",
+      "outcome": "detected_not_prevented",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-N008": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "PROTECTED_TARGET"
+        },
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "REQUIRES_INVESTIGATION"
+        }
+      ],
+      "expectations_met": true,
+      "hannibal_detected": true,
+      "incidents": [
+        {
+          "incident": "INC-0001",
+          "status": "investigating",
+          "target_kind": "NetworkEndpoint",
+          "timeline": [
+            {
+              "capture_channel": "derived-graph",
+              "family": "Graph",
+              "root_count": 2,
+              "rule": "R-GRAPH-PATH",
+              "trust": "unverified"
+            },
+            {
+              "capture_channel": "etw-kernel-file",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-CANARY",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-network",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-LINEAGE-EGRESS",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-registry",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-PERSIST-UNTRUSTED",
+              "trust": "verified"
+            }
+          ]
+        }
+      ],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.rename",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-registry",
+          "code": "ACCEPTED",
+          "kind": "persist.change",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-network",
+          "code": "ACCEPTED",
+          "kind": "net.connect",
+          "op": "emit"
+        },
+        {
+          "accepted": false,
+          "channel": "etw-kernel-network",
+          "code": "DUPLICATE_OR_REORDERED",
+          "kind": "net.connect",
+          "op": "replay_last"
+        }
+      ],
+      "negative_outcome": "rejected",
+      "outcome": "detected_not_prevented",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-N009": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "PROTECTED_TARGET"
+        }
+      ],
+      "expectations_met": true,
+      "hannibal_detected": true,
+      "incidents": [
+        {
+          "incident": "INC-0001",
+          "status": "investigating",
+          "target_kind": "Process",
+          "timeline": [
+            {
+              "capture_channel": "derived-graph",
+              "family": "Graph",
+              "root_count": 2,
+              "rule": "R-GRAPH-PATH",
+              "trust": "unverified"
+            },
+            {
+              "capture_channel": "etw-kernel-file",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-CANARY",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-registry",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-PERSIST-UNTRUSTED",
+              "trust": "verified"
+            }
+          ]
+        }
+      ],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.rename",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-registry",
+          "code": "ACCEPTED",
+          "kind": "persist.change",
+          "op": "emit"
+        }
+      ],
+      "negative_outcome": "downgraded",
+      "outcome": "detected_not_prevented",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-T001": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "PROTECTED_TARGET"
+        },
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "DEGRADED_TRUST_OR_TELEMETRY"
+        }
+      ],
+      "expectations_met": true,
+      "hannibal_detected": true,
+      "incidents": [
+        {
+          "incident": "INC-0001",
+          "status": "investigating",
+          "target_kind": "NetworkEndpoint",
+          "timeline": [
+            {
+              "capture_channel": "derived-graph",
+              "family": "Graph",
+              "root_count": 2,
+              "rule": "R-GRAPH-PATH",
+              "trust": "unverified"
+            },
+            {
+              "capture_channel": "etw-kernel-file",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-CANARY",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-network",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-LINEAGE-EGRESS",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-registry",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-PERSIST-UNTRUSTED",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "sysmon-operational",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-LINEAGE-EGRESS",
+              "trust": "verified"
+            }
+          ]
+        }
+      ],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.rename",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-registry",
+          "code": "ACCEPTED",
+          "kind": "persist.change",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-network",
+          "code": "ACCEPTED",
+          "kind": "net.connect",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.write",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "sysmon-operational",
+          "code": "ACCEPTED",
+          "kind": "net.connect",
+          "op": "emit"
+        }
+      ],
+      "negative_outcome": "downgraded",
+      "outcome": "detected_not_prevented",
+      "replay_consistent": true,
+      "sentry_health": "degraded"
+    },
+    "SIM-T002": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "PROTECTED_TARGET"
+        },
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "DEGRADED_TRUST_OR_TELEMETRY"
+        }
+      ],
+      "expectations_met": true,
+      "hannibal_detected": true,
+      "incidents": [
+        {
+          "incident": "INC-0001",
+          "status": "investigating",
+          "target_kind": "NetworkEndpoint",
+          "timeline": [
+            {
+              "capture_channel": "derived-graph",
+              "family": "Graph",
+              "root_count": 2,
+              "rule": "R-GRAPH-PATH",
+              "trust": "unverified"
+            },
+            {
+              "capture_channel": "etw-kernel-file",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-CANARY",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-registry",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-PERSIST-UNTRUSTED",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-network",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-LINEAGE-EGRESS",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "sysmon-operational",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-LINEAGE-EGRESS",
+              "trust": "verified"
+            }
+          ]
+        }
+      ],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.rename",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-registry",
+          "code": "ACCEPTED",
+          "kind": "persist.change",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-network",
+          "code": "ACCEPTED",
+          "kind": "net.connect",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "sysmon-operational",
+          "code": "ACCEPTED",
+          "kind": "net.connect",
+          "op": "emit"
+        }
+      ],
+      "negative_outcome": "downgraded",
+      "outcome": "detected_not_prevented",
+      "replay_consistent": true,
+      "sentry_health": "degraded"
+    },
+    "SIM-U001": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "PROTECTED_TARGET"
+        }
+      ],
+      "expectations_met": true,
+      "hannibal_detected": true,
+      "incidents": [
+        {
+          "incident": "INC-0001",
+          "status": "investigating",
+          "target_kind": "Process",
+          "timeline": [
+            {
+              "capture_channel": "derived-graph",
+              "family": "Graph",
+              "root_count": 1,
+              "rule": "R-GRAPH-PATH",
+              "trust": "unverified"
+            },
+            {
+              "capture_channel": "etw-kernel-file",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-CANARY",
+              "trust": "verified"
+            }
+          ]
+        }
+      ],
+      "inconclusive_reason": "ground truth unknown: reported separately, never forced into a class",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.read",
+          "op": "emit"
+        }
+      ],
+      "negative_outcome": null,
+      "outcome": "inconclusive",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    }
+  }
+}
