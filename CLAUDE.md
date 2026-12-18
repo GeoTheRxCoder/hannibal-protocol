@@ -74,7 +74,7 @@ dotnet build src/Hannibal.Windows -c Release        # type-checks the Windows la
 python -m evaluation run --no-suites                # corpus, metrics, gate drafts, sealed evidence
 python -m evaluation validate --corpus scenarios/corpus-sim-0.1
 python -m evaluation validate --corpus scenarios/corpus-sim-0.2
-python -m evaluation run --no-suites --corpus scenarios/corpus-sim-0.2   # event-fabric corpus (draft); CI runs it too
+python -m evaluation run --no-suites --corpus scenarios/corpus-sim-0.2   # event-fabric corpus (frozen); CI runs it too
 python -m evaluation registry-doc --check
 python -m evaluation csvse check <run>              # every scenario decision vs the committed baseline of the run's corpus
 python -m evaluation csvse ablate                   # one capture channel removed at a time
@@ -86,8 +86,11 @@ python -m evaluation csvse rollback-drill           # known-good model restored 
   Record a new baseline (`csvse baseline <run>`) only for an intended, explained
   decision change: the baseline is in the protected scope.
 - Default runs and the console use corpus 0.1, which is frozen. Corpus 0.2 is corpus 0.1
-  unchanged plus event-fabric scenarios (owner decisions v4); it is a draft until slice B
-  ends. Event-fabric scenarios are excluded from detection and benign rates.
+  unchanged plus event-fabric scenarios (owner decisions v4); it was frozen when slice B
+  ended. Event-fabric scenarios are excluded from detection and benign rates.
+- Peer-device events are recorded only (decision v4-2): never journaled, never read by an
+  agent stage, no input to any detection, ladder rung or action until slice E. Agent fault
+  injection (`AgentFaultPlan`) exists only in the simulation; nothing installed may set it.
 - Event contracts in `contracts/events/` are immutable once registered: a change is a new
   schema version with its own file and pinned hash. Admission values in
   `priority_policy.json` are provisional (R17); priority is never set by a producer.

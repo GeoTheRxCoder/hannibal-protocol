@@ -2,11 +2,11 @@
 
 | | |
 | --- | --- |
-| Status | **Answered.** The owner accepted every recommendation in §4 (`docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v2.md`). Slice A is built. Slice B part B1 is built (decisions v4); part B2 and slices C–E are not |
+| Status | **Answered.** The owner accepted every recommendation in §4 (`docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v2.md`). Slices A and B are built (slice B in parts B1 and B2; decisions v4 and v5); slices C–E are not |
 | Date | 17 December 2026 |
 | Basis | `docs/spec/source/SPEC-001_METHOD_ADDENDA.md` and the owner's decisions in `docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v1.md` |
 | Research inputs | `docs/RESEARCH_LANCE_2026.md` (version 2, full paper) and `docs/RESEARCH_ADAPTIVE_SECURITY_2026.md` |
-| Next step | Slice B part B2 (§3), after the owner's check-in on B1. Owner inputs still owed: R7 definitions, R13 key holders, R17 reserve values |
+| Next step | Slice C (§3): TECE and TACRE. Owner inputs still owed: R7 definitions, R13 key holders, R17 reserve values |
 
 The owner approved or included all 22 items of the SPEC-001 Method Addenda and asked for
 review questions before any of them goes into test code. This document maps each item
@@ -262,8 +262,8 @@ slice makes a native Windows claim.
 | Slice | Items | Why this order | Status |
 | --- | --- | --- | --- |
 | A. Guard rails and validation | 2 boundaries, 22 CSVSE, 1 release and rollback records | Puts the protections and the validation loop in place before anything learns or changes | **Built** (see below) |
-| B. Event fabric | 7 envelope, 3 priority, 4 agent queues, 8 multi-device ordering; first corpus-0.2 families | Later engines need the new fields and more than one device | **Part B1 built** (see below); part B2 next |
-| C. Temporal analysis | 15 TECE, 16 TACRE | Needs slice B's causal fields and devices | Not started |
+| B. Event fabric | 7 envelope, 3 priority, 4 agent queues, 8 multi-device ordering; first corpus-0.2 families | Later engines need the new fields and more than one device | **Built** in parts B1 and B2 (see below) |
+| C. Temporal analysis | 15 TECE, 16 TACRE | Needs slice B's causal fields and devices | Next |
 | D. Posture and coverage | 19 UESPAE, 20 PDDCE, 21 CDCG-AE, 17–18 APIRCE (simulated) | Reads the outputs of A–C | Not started |
 | E. Trust and witnesses | 5, 6, 9, 10, 11, 12; 13–14 deferred (R15) | Mostly library work. Its hardware parts wait for native Windows 11 | Not started |
 
@@ -278,7 +278,14 @@ slice makes a native Windows claim.
 - Item 7: the event envelope on every journal entry (`db/004_event_fabric.sql`), event contracts and their registry (`contracts/events/`), canonical CBOR hashing with `System.Formats.Cbor` and shared test vectors (`contracts/test-vectors/events.json`), cross-checked with `cbor2` in the Python tests.
 - Item 3: the priority policy (`contracts/events/priority_policy.json`), admission control with provisional R17 values (`src/Hannibal.Core/Ingest/AdmissionControl.cs`), trust-boundary records, and the degraded-security state with its hash-chained spool (`src/Hannibal.Core/Storage/CriticalPersistence.cs`).
 - Corpus 0.2 draft (`scenarios/corpus-sim-0.2/`): corpus 0.1 unchanged plus SIM-F001–F004, with its own CSVSE baseline. Provisional metrics M015 and M016 (gate "Report").
-- Part B2, next: item 4 agent queues and supervision, item 8 multi-device ordering (peer events recorded only), and the remaining corpus-0.2 families.
+
+**Slice B, part B2 as built** (engineering simulation evidence only; design note
+`docs/AGENTS_DEVICES_V08.md`, owner decisions v5):
+- Item 4 (R10): the agent supervisor (`src/Hannibal.Core/Agents/AgentSupervisor.cs`): per-stage offsets and transactions, dependency order, restart with backoff, quarantine, and decision-stage-only authority. Fault injection for the simulation only. Values provisional.
+- Item 8 (R12): peer-device intake (`src/Hannibal.Core/Ingest/PeerIntake.cs`, `db/005_agents_peers.sql`): authenticated, ordered per device, late and gap records, clock offset with uncertainty, order uncertainty. Peer events are recorded only (decision v4-2).
+- R18: the agent-coordination scenarios (a slow, a crashing and a stalled agent) are SIM-F005–F007.
+- Corpus 0.2 frozen with SIM-F005–F011 and its baseline re-recorded. Provisional metrics M017 and M018 (gate "Report"). Read-only console cards (decision v5-4). Protected scope version 3 adds `contracts/` (decision v5-1).
+- The R25 families below that are not about the event fabric (interleaved and multi-stage chains, beaconing, phishing-initiated, patch, posture drift, witness quorum) need a new corpus ID, with the slice that needs them.
 
 **Proposed `corpus-sim-0.2` families (R25):**
 - Multi-stage chains.

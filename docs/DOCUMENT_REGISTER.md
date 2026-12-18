@@ -28,14 +28,17 @@ changed after looking at holdout results (Gathering Results v1.1 §15).
 | Method Addenda, owner decisions | v2, 17 Dec 2026 | `docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v2.md` | Approved by the owner (stated in a session; not signed) | Answers R1–R25 by accepting every recommendation. Adds to v1, supersedes nothing. Still owed: C0–C4 and T0–T3 definitions (R7), root-key holders (R13), priority reserve values (R17) |
 | Method Addenda, owner decisions | v3, 17 Dec 2026 | `docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v3.md` | Approved by the owner (stated in a session; not signed) | After reviewing slice A: adds the Lab Console server with its guard tests, and the whole CI workflows folder, to the protected scope. Widens R4; narrows nothing |
 | Method Addenda, owner decisions | v4, 17 Dec 2026 | `docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v4.md` | Approved by the owner (stated in a session; not signed) | Starts slice B: two parts with a check-in; peer-device events recorded only; corpus 0.2 = corpus 0.1 unchanged plus event-fabric scenarios, default runs stay on 0.1; canonical CBOR with `System.Formats.Cbor`. Adds to v1–v3, supersedes nothing, changes no gate or threshold |
-| Method Addenda, incorporation plan and review questions | 0.8 draft | `docs/ADDENDA_INCORPORATION_V08.md` | Answered (decisions v2). Slice A built; slice B part B1 built, part B2 next | Maps all 22 items onto the code, sets the simulation build order in slices A–E, and records review questions R1–R25 |
-| Protected scope (self-improvement boundary) | 2 | `evaluation/registry/protected_scope.json`, `.github/CODEOWNERS` | In force for the simulation beta | Method Addenda item 2, scope from R4 and R5; version 2 adds the console server, its guard tests and the CI workflows (decisions v3). Version 1 was the R4 list. Rendered in `docs/GATE_REGISTRY.md`. The shadow-promotion gate rejects a protected change with `PROTECTED_INVARIANT`. Code-owner review is required only once the owner turns on that branch-protection setting |
+| Method Addenda, owner decisions | v5, 18 Dec 2026 | `docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v5.md` | Approved by the owner (stated in a session; not signed) | At the check-in after slice B part B1: adds `contracts/` to the protected scope; keeps the R17 admission values, and B2's new values, provisional; adds M017 and M018 (provisional, gate "Report"); console shows agent and peer state read-only. Adds to v1–v4, supersedes nothing, changes no gate or threshold |
+| Method Addenda, incorporation plan and review questions | 0.8 draft | `docs/ADDENDA_INCORPORATION_V08.md` | Answered (decisions v2). Slices A and B built; slice C next | Maps all 22 items onto the code, sets the simulation build order in slices A–E, and records review questions R1–R25 |
+| Protected scope (self-improvement boundary) | 3 | `evaluation/registry/protected_scope.json`, `.github/CODEOWNERS` | In force for the simulation beta | Method Addenda item 2, scope from R4 and R5; version 3 adds `contracts/` (event contracts, their registry, the priority and overload policy, the CBOR test vectors; decisions v5). Version 2 added the console server, its guard tests and the CI workflows (decisions v3). Version 1 was the R4 list. Rendered in `docs/GATE_REGISTRY.md`. The shadow-promotion gate rejects a protected change with `PROTECTED_INVARIANT`. Code-owner review is required only once the owner turns on that branch-protection setting |
 | CSVSE change-validation baseline | corpus-sim-0.1 | `evaluation/registry/baselines/corpus-sim-0.1.json` | In force for the simulation beta | Expected decisions per scenario, without timing values. In the protected scope: replaced only for an intended, explained decision change |
-| CSVSE change-validation baseline | corpus-sim-0.2 (draft) | `evaluation/registry/baselines/corpus-sim-0.2.json` | In force for the simulation beta while corpus 0.2 is a draft | Recorded for corpus 0.2 as of slice B1. Its 21 shared scenarios match the corpus-0.1 baseline exactly. Re-recorded, with the reason stated, when slice B2 adds scenarios and when corpus 0.2 is frozen |
+| CSVSE change-validation baseline | corpus-sim-0.2 (frozen) | `evaluation/registry/baselines/corpus-sim-0.2.json` | In force for the simulation beta | Re-recorded once, when slice B2 added SIM-F005–F011 and corpus 0.2 was frozen (decision v4-3), from a clean commit; the only change was the seven new scenarios. Its 21 shared scenarios match the corpus-0.1 baseline exactly. The slice-B1 version covered 25 scenarios |
+| Scenario corpus | corpus-sim-0.2 (frozen) | `scenarios/corpus-sim-0.2/` | Frozen at the end of slice B | Corpus 0.1 unchanged plus event-fabric scenarios SIM-F001–F011 (decision v4-3). Any change needs a new corpus ID. Default runs and the console still use corpus 0.1 |
 | Event fabric design note (slice B, part B1) | 0.8 | `docs/EVENT_FABRIC_V08.md` | Built in simulation; for the owner's review | Event envelope, contracts, canonical CBOR, priority classes, admission control with provisional R17 values, the degraded-security state, corpus-0.2 event-fabric scenarios, M015 and M016. Lists what is not built |
+| Agents and devices design note (slice B, part B2) | 0.8 | `docs/AGENTS_DEVICES_V08.md` | Built in simulation; for the owner's review | The agent supervisor (per-stage offsets, restart and backoff, quarantine, decision-stage-only authority), peer devices recorded only (authentication, per-device order, late and gap records, clock offset), corpus-0.2 scenarios SIM-F005–F011, M017 and M018. All new values provisional. Lists what is not built. Supersedes two limits listed in the B1 note: no agent queues and no peer devices |
 | Event contract registry and priority policy | 1 | `contracts/events/registry.json`, `contracts/events/*.schema.json`, `contracts/events/priority_policy.json`, `contracts/test-vectors/events.json` | Draft (not signed) | Method Addenda items 3 and 7. A registered contract version is immutable (pinned SHA-256). Admission values are provisional until the owner sets them (R17) |
 | Evaluation increment (this build) | v0.7 | `docs/EVALUATION_V07.md` | Simulation beta | What 0.7.0 built against Gathering Results v1.1, decisions and gaps |
-| Gate and metric registry | 1 | `evaluation/registry/`, `docs/GATE_REGISTRY.md` (generated) | Draft | Machine-readable G0–G7, CR track, M001–M016, H01–H20 slots |
+| Gate and metric registry | 1 | `evaluation/registry/`, `docs/GATE_REGISTRY.md` (generated) | Draft | Machine-readable G0–G7, CR track, M001–M018, H01–H20 slots |
 | Design metaphor model | 0.6.0-beta.1 | `docs/DESIGN_METAPHOR_MODEL.md` | Design reference | |
 | Research note: LANCE (IEEE TMLCN 2026) | 2 | `docs/RESEARCH_LANCE_2026.md` | Advisory | Version 2 is based on the full paper (version 1: abstract only). The paper is open access under CC BY 4.0; it is not committed and is cited by DOI |
 | Research note: Adaptive Security | 1 | `docs/RESEARCH_ADAPTIVE_SECURITY_2026.md` | Advisory | Human-layer attack simulation. Based on the vendor's own descriptions via web search; the site could not be read directly. Vendor claims not verified |
@@ -55,8 +58,9 @@ committed here:
    follow v1.1 §8 as written.
 2. **The H01–H20 tests have IDs only.** Their definitions are in Method Part 3
    v0.8 / Milestones v1.0. The registry lists the areas v1.1 §5.1 says they cover.
-3. **Metric IDs M010–M016 are provisional.** v1.1 names M010–M014 but gives them
-   no ID; M015 and M016 come from the Method Addenda (decisions v4).
+3. **Metric IDs M010–M018 are provisional.** v1.1 names M010–M014 but gives them
+   no ID; M015 and M016 come from the Method Addenda (decisions v4), and M017 and
+   M018 from decisions v5.
 
 To close this, commit the documents' text (Markdown is best) under
 `docs/spec/source/`, then reconcile `evaluation/registry/gates.json` against them
@@ -91,6 +95,13 @@ Decided on 17 December 2026:
   R1–R25, every recommendation accepted.
 - `docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v3.md`: the Lab Console
   server with its guard tests, and the CI workflows, join the protected scope.
+- `docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v4.md`: how slice B is built
+  (two parts, peer events recorded only, corpus 0.2, canonical CBOR).
+
+Decided on 18 December 2026:
+- `docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v5.md`: `contracts/` joins the
+  protected scope; admission values stay provisional; M017 and M018; read-only console
+  cards for agents and peer devices.
 
 ## External references (not stored here)
 

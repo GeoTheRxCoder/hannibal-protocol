@@ -58,7 +58,7 @@ only on a Windows 11 client (`windows_11_client: true`).
 | Gate drafts | `python -m evaluation gate-draft <run> [--gate G2] [--bundle]` | drafts only |
 | Verify evidence | `python -m evaluation verify <run>` | `ok: true` unless files changed after sealing |
 | Registry document | `python -m evaluation registry-doc --check` | matches; else regenerate without `--check` |
-| CSVSE change validation | `python -m evaluation csvse check <run> [--out file.json]` | `no decision changed in 21 scenarios` (25 on corpus 0.2); exit 1 lists every changed field |
+| CSVSE change validation | `python -m evaluation csvse check <run> [--out file.json]` | `no decision changed in 21 scenarios` (32 on corpus 0.2); exit 1 lists every changed field |
 | CSVSE channel ablation | `python -m evaluation csvse ablate [--channels a,b] [--build]` | one line per channel; `runs/csvse/ablation/ablation_report.json` |
 | CSVSE rollback drill | `python -m evaluation csvse rollback-drill [--build]` | every check `PASS`; `runs/csvse/rollback-drill/` |
 | Lifecycle evaluation | `python -m kg.lifecycle evaluate --kg .cache/attack-kg.db` | hit@1/hit@3 against two baselines |
@@ -92,15 +92,17 @@ the baseline of the run's corpus, `evaluation/registry/baselines/<corpus>.json`.
 Those files are in the protected scope: record a new baseline (`csvse baseline <run>`) only for an
 intended, explained decision change, and say so in the commit.
 
-Corpus-sim-0.2 (draft, owner decisions v4) is corpus 0.1 unchanged plus the
-event-fabric scenarios SIM-F001–F004. On it:
+Corpus-sim-0.2 (frozen at the end of slice B, owner decisions v4) is corpus 0.1
+unchanged plus the event-fabric scenarios SIM-F001–F011. On it:
 - The 21 shared scenarios make the same decisions as on corpus 0.1.
-- SIM-F001–F004 are excluded from detection and benign rates and listed as `event_fabric`.
-- M015 (P0 dropped plus alert-class events silently discarded) is 0. M016 (events breaking their contract that were accepted) is 0.
-- Every scenario checks three invariants: `p0_never_dropped`, `no_silent_alert_discard` and `journal_meets_contracts`.
-- The `intake` block of each scenario in `scenario_checks.json` and `scenarios/<SIM-ID>/evidence.json`, and each scenario's `events.json` (envelopes with their SHA-256), show what the intake did.
+- SIM-F001–F011 are excluded from detection and benign rates and listed as `event_fabric`.
+- M015 (P0 dropped plus alert-class events silently discarded), M016 (events breaking their contract that were accepted), M017 (decisions outside the decision stage plus skipped journal entries) and M018 (forged or duplicate peer events accepted, peer events in the journal, decisions changed by peer steps, overdue gaps) are all 0.
+- Every scenario also checks the slice B invariants: `p0_never_dropped`, `no_silent_alert_discard`, `journal_meets_contracts`, `only_decision_stage_decides`, `no_entry_skipped` and `peer_events_record_only` (a scenario with peers is run again without its peer steps, in `<scenario>-record-only`, and compared).
+- The `intake`, `agents` and `peers` blocks of each scenario in `scenario_checks.json` and `scenarios/<SIM-ID>/evidence.json`, each scenario's `events.json` (envelopes with their SHA-256) and, with peers, `peer_events.json` show what happened.
 
-The design is in `docs/EVENT_FABRIC_V08.md`. The admission values are provisional (R17).
+The designs are in `docs/EVENT_FABRIC_V08.md` (B1) and `docs/AGENTS_DEVICES_V08.md` (B2).
+The admission values and B2's restart, gap and clock values are provisional (R17, decision v5-2).
+Peer events are recorded only: never describe them as detecting or preventing anything.
 
 Channel ablation on corpus-sim-0.1 (counts, not rates), over the 15 scenarios
 whose ground truth is malicious (the M, N and T families): removing

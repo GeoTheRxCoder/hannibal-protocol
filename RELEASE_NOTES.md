@@ -1,9 +1,10 @@
-# Unreleased: 0.8 work (Method Addenda, slice A and slice B part B1)
+# Unreleased: 0.8 work (Method Addenda, slices A and B)
 
 Still a simulation beta, still version 0.7.0-beta.1. Built against the owner's
 decisions v2 (`docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v2.md`), which
-accept every recommendation in review questions R1–R25, and decisions v4, which
-start slice B. No effector, no native Windows claim, no new console action.
+accept every recommendation in review questions R1–R25, decisions v4, which
+start slice B, and decisions v5, from the check-in between its two parts. No
+effector, no native Windows claim, no new console action.
 
 ## New
 - **Self-improvement boundary** (addenda item 2, R4, R5):
@@ -32,6 +33,15 @@ Design note: `docs/EVENT_FABRIC_V08.md`.
 - **Corpus 0.2, draft** (`scenarios/corpus-sim-0.2/`): the 21 corpus-0.1 scenarios unchanged plus SIM-F001–F004 (routine flood, forged flood, alert flood past the hard cap, contract violations). Event-fabric scenarios are excluded from detection and benign rates and listed. Its own CSVSE baseline. Default runs and the console stay on corpus 0.1; CI runs both.
 - **Harness:** a `flood` step, contract probes, an `intake` expectation, and three invariants checked in every scenario: no P0 record dropped, no alert-class event silently discarded, every journaled envelope meets its contract. Each scenario's envelopes are sealed into its evidence (`events.json`).
 - **Metrics M015 and M016** (provisional, gate "Report"): event priority integrity under overload, and event contract conformance.
+
+### Slice B, part B2: agents and peer devices (addenda items 4 and 8, decisions v5)
+Design note: `docs/AGENTS_DEVICES_V08.md`.
+- **Protected scope version 3** (decision v5-1): `contracts/` (event contracts, their registry, the priority and overload policy, the CBOR test vectors) joins the protected scope, with CODEOWNERS and a shadow-gate test.
+- **Agent supervisor** (`AgentSupervisor`, R10): Reconnaissance, ThreatDetection and TacticalML each keep their own journal offset and transaction; the decision stage (ThreatAnalysis, Overwatch, CounterOffensive) works a queue of touched incidents. A slow, crashing or stalled stage holds back only the stages that need it. A crash restarts that stage after a backoff (1 s doubling to 60 s) and rebuilds its state; 5 crashes in 5 minutes quarantine it. Only the decision stage can decide or ask the broker. With no fault, the work order is exactly the old one. Values provisional. Fault injection exists only in the simulation.
+- **Peer devices, recorded only** (`PeerIntake`, R12, decision v4-2): simulated peers send canonical-CBOR envelopes with an HMAC. Unknown device, bad MAC, malformed or non-canonical bytes, device mismatch, contract failure, a self-set priority and replays are refused as P0 trust-boundary records. Accepted events go to `peer_events` (`db/005_agents_peers.sql`), never to the journal; no agent reads them. Each is ordered per device, marked late (`out_of_sequence` or `delayed`), recorded against sequence gaps (reconciled or unreconciled after a 5-minute deadline), and kept with a clock offset and uncertainty; cross-device causes within that uncertainty are marked order-uncertain.
+- **Corpus 0.2 frozen** with SIM-F005–F011 (slow, crashing and stalled agents; clock skew, an offline peer, replay and forgery, sequence gaps), and its CSVSE baseline re-recorded for the seven new scenarios. Three new invariants in every scenario: only the decision stage decides, no journal entry skipped, and peer events change no decision (the scenario is re-run without its peer steps and compared).
+- **Metrics M017 and M018** (provisional, gate "Report"): agent fault isolation and peer-event ordering integrity.
+- **Lab Console:** the Agents card shows each agent's lag and restarts, and a read-only "Agent faults and peer devices" card shows M017, M018 and a per-device table. No action added; the console server is unchanged.
 
 ## Fixed
 - The evaluation store accepted a "signed" gate decision with no reviewer, no owner or no release scope. `eval_001.sql`'s checks use `length(x) > 0`, which SQL's three-valued logic passes when `x` is NULL. New triggers in `eval_002.sql` refuse it, in new and existing stores alike.

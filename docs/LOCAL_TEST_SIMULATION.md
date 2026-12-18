@@ -133,10 +133,12 @@ console button for them (owner decision R19).
 
 ### Optional: the event-fabric corpus (0.2)
 
-The launcher and the console use corpus 0.1. Corpus 0.2 holds the same 21
-scenarios plus four that flood the event intake and break event contracts
-(`docs/EVENT_FABRIC_V08.md`). To run it, validate it, and check its decisions
-against its own baseline:
+The launcher and the console use corpus 0.1. Corpus 0.2 (frozen) holds the same 21
+scenarios plus eleven event-fabric scenarios: four that flood the event intake and
+break event contracts (`docs/EVENT_FABRIC_V08.md`), three that slow, crash or stall
+an agent, and four with simulated peer devices: skewed clocks, an offline device,
+replay and forgery, and sequence gaps (`docs/AGENTS_DEVICES_V08.md`). To run it,
+validate it, and check its decisions against its own baseline:
 
 ```powershell
 .\.venv\Scripts\python -m evaluation validate --corpus scenarios\corpus-sim-0.2
@@ -152,19 +154,27 @@ against its own baseline:
 
 - The run takes longer than corpus 0.1 (a flood scenario sends a few thousand
   synthetic events).
-- The four new scenarios (SIM-F001 to SIM-F004) are excluded from detection and
-  benign rates; the report lists them with the reason.
+- The eleven event-fabric scenarios (SIM-F001 to SIM-F011) are excluded from
+  detection and benign rates; the report lists them with the reason.
 - The report's M015 and M016 lines show whether any critical record was dropped,
   any alert-class event silently discarded, or any event that breaks its contract
   accepted. All three should be 0.
-- The capacity values behind the flood scenarios are provisional (owner decision
-  R17) and were chosen for the simulation, not measured on a PC.
+- M017 shows whether any stage other than the decision stage decided, or any agent
+  skipped a journal entry, while an agent was faulted. M018 shows whether any forged
+  or replayed peer event was accepted, any peer event reached the journal, any
+  decision changed because of peer events, or any gap stayed open past its deadline.
+  All should be 0. Open this run in the console to see the "Agent faults and peer
+  devices" card.
+- Peer-device events are recorded only. They are kept as evidence and affect no
+  detection or action.
+- The capacity, restart, gap and clock values are provisional (owner decisions R17
+  and v5) and were chosen for the simulation, not measured on a PC.
 
 ## 4. Use the Lab Console
 
 | View | What it shows |
 | --- | --- |
-| **Overview** | Headline measures, gate drafts, the seven agents, the showcase incident and the trust gates, from the run's status snapshot |
+| **Overview** | Headline measures, gate drafts, event intake, agent faults and peer devices (read-only), the seven agents with their lag and restarts, the showcase incident and the trust gates, from the run's status snapshot |
 | **Scenarios and runs** | The scenario corpus. **Run scenario corpus** starts a new run and shows each step live |
 | **Results** | Recall, detection-only rate and benign correctness with 95% intervals, by threat family, plus every scenario. Click a row for its expectations, policy decisions and event ledger |
 | **Gates** | Draft decisions for G0–G7 and the CR track, criterion by criterion. Drafts only: a person signs gates |
