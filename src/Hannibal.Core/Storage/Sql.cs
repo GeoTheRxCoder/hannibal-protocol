@@ -10,6 +10,7 @@ public static class Sql
     public const string EventSeqById = "SELECT event_seq FROM security_events WHERE event_id=?";
     public const string InsertEvent = "INSERT INTO security_events(event_id,schema_version,device_id,source_agent,event_type,observed_ms,ingested_ms,correlation_id,subject_key,privacy_class,payload_json) VALUES(?,1,?,'Sentry',?,?,?,?,?,'local_only',?)";
     public const string InsertEventRoot = "INSERT INTO event_roots(event_seq,root_event_id,capture_channel,collector_id) VALUES(?,?,?,?)";
+    public const string JournalHead = "SELECT COALESCE(MAX(event_seq),0) FROM security_events";
     public const string ReadEventsAfter = "SELECT e.event_seq,e.event_id,e.device_id,e.event_type,e.observed_ms,e.subject_key,e.payload_json,r.root_event_id,r.capture_channel,r.collector_id FROM security_events e JOIN event_roots r ON r.event_seq=e.event_seq WHERE e.event_seq>? ORDER BY e.event_seq LIMIT ?";
     public const string GetOffset = "SELECT last_event_seq FROM consumer_offsets WHERE consumer_name=?";
     public const string UpsertOffset = "INSERT INTO consumer_offsets(consumer_name,last_event_seq,updated_ms) VALUES(?,?,?) ON CONFLICT(consumer_name) DO UPDATE SET last_event_seq=excluded.last_event_seq, updated_ms=excluded.updated_ms WHERE excluded.last_event_seq>=consumer_offsets.last_event_seq";

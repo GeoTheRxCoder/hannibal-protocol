@@ -93,6 +93,9 @@ public sealed class HannibalStore : IDisposable
         return seq;
     }
 
+    /// <summary>The highest journal sequence number, or 0 for an empty journal.</summary>
+    public long JournalHead() => (long)Db.Scalar(Sql.JournalHead)!;
+
     public IReadOnlyList<JournalEntry> ReadAfter(long lastSeq, int max)
     {
         var list = new List<JournalEntry>();

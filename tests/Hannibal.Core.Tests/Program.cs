@@ -663,6 +663,125 @@ Section("Event envelope, priority and overload (Method Addenda items 3 and 7)");
         "A spool left from an earlier run means degraded from the start");
 }
 
+Section("Agent supervisor (Method Addenda item 4)");
+{
+    long Off(Rig r, AgentStage s) => r.Runtime.Supervisor.Offset(s);
+    long Audits(Rig r, string kind) => r.Store.Db.Query("SELECT 1 FROM audit_chain WHERE kind=?", kind).Count;
+    {
+        using var r = new Rig();
+        TripDecoy(r); r.Runtime.Pump();
+        long head = r.Store.JournalHead();
+        Expect(AgentSupervisor.JournalStages.All(s => Off(r, s) == head) && r.Store.GetOffset(CoreRuntime.Consumer) == head
+               && Only(r).DecisionKind == "Alert",
+            "With no fault every stage reaches the journal head in one pump and the pipeline offset follows them");
+        Expect(AgentSupervisor.ValuesProvisional && AgentSupervisor.BackoffBaseMs == 1000 && AgentSupervisor.QuarantineCrashes == 5,
+            "Restart backoff and quarantine values are labelled provisional");
+    }
+    {
+        var faults = new AgentFaultPlan();
+        using var r = new Rig(faults: faults);
+        faults.Slow(AgentStage.TacticalML, 1);
+        TripDecoy(r); r.Runtime.Pump();
+        long head = r.Store.JournalHead();
+        var ml = r.Runtime.Supervisor.Status(AgentStage.TacticalML, r.Clock.Now);
+        Expect(Only(r).DecisionKind == "Alert" && Off(r, AgentStage.ThreatDetection) == head && Off(r, AgentStage.TacticalML) == 1
+               && ml.State == "slow" && ml.Lag == head - 1,
+            "A slow TacticalML holds back nothing else: the detection and the decision are made in the same pump");
+        while (r.Runtime.Pump() > 0) { }
+        Expect(Off(r, AgentStage.TacticalML) == head, "The slow stage catches up without skipping an entry");
+    }
+    {
+        var faults = new AgentFaultPlan();
+        using var r = new Rig(faults: faults);
+        faults.Crash(AgentStage.ThreatDetection, 2);
+        TripDecoy(r); r.Runtime.Pump();
+        long head = r.Store.JournalHead();
+        var st = r.Runtime.Supervisor.Status(AgentStage.ThreatDetection, r.Clock.Now);
+        Expect(r.Store.Count("incidents") == 0 && Off(r, AgentStage.Reconnaissance) == head && Off(r, AgentStage.TacticalML) == head
+               && Off(r, AgentStage.ThreatDetection) == 0 && st.State == "crashed" && st.RestartAtMs == r.Clock.Now + 1000,
+            "A crashed ThreatDetection stops at its offset; Reconnaissance and TacticalML keep going");
+        r.Runtime.Pump();
+        Expect(r.Store.Count("incidents") == 0, "No restart before the backoff has passed");
+        r.Clock.Now += 1000; r.Runtime.Pump();
+        st = r.Runtime.Supervisor.Status(AgentStage.ThreatDetection, r.Clock.Now);
+        Expect(st.State == "crashed" && st.Restarts == 1 && st.RestartAtMs == r.Clock.Now + 2000, "The second crash doubles the backoff");
+        r.Clock.Now += 2000; r.Runtime.Pump();
+        st = r.Runtime.Supervisor.Status(AgentStage.ThreatDetection, r.Clock.Now);
+        Expect(st.State == "healthy" && st.Restarts == 2 && Off(r, AgentStage.ThreatDetection) == head && Only(r).DecisionKind == "Alert",
+            "After its restart ThreatDetection processes every entry it missed, and the detection lands");
+        Expect(Audits(r, "AGENT_CRASH") == 2 && Audits(r, "AGENT_RESTART") == 2 && r.Store.Audit.FirstBrokenLink() is null,
+            "Each crash and restart is in the audit chain");
+    }
+    {
+        var faults = new AgentFaultPlan();
+        using var r = new Rig(faults: faults);
+        long resume = r.Clock.Now + 60_000;
+        faults.Stall(AgentStage.Decision, resume);
+        TripDecoy(r); r.Runtime.Pump(); r.HeartbeatAll(); r.Runtime.Tick();
+        var st = r.Runtime.Supervisor.Status(AgentStage.Decision, r.Clock.Now);
+        Expect(r.Store.Count("incidents") == 1 && r.Store.Count("evidence_records") >= 1 && r.Store.Count("policy_decisions") == 0
+               && r.Broker.Intents().Count == 0 && st.State == "stalled" && st.Lag == 1,
+            "A stalled decision stage: findings and the incident are recorded, but nothing is decided or acted on");
+        var snap = StatusSnapshot.Build(r.Runtime, r.Clock.Now);
+        Expect(snap.Agents.Single(a => a.Name == "Overwatch").Health == "degraded", "The stalled stage shows as degraded");
+        r.Clock.Now = resume; r.Runtime.Pump();
+        var outage = r.Runtime.Supervisor.DecisionOutages.Single();
+        long decided = (long)r.Store.Db.Scalar("SELECT decision_ms FROM policy_decisions")!;
+        Expect(r.Store.Count("policy_decisions") == 1 && r.Runtime.Supervisor.DecisionsMade == 1 && outage.To == resume && decided >= resume,
+            "When it resumes it makes exactly one decision, after the outage, and only it makes decisions");
+    }
+    {
+        var faults = new AgentFaultPlan();
+        using var r = new Rig(faults: faults);
+        faults.Crash(AgentStage.Reconnaissance, 10);
+        TripDecoy(r);
+        for (int k = 0; k < 6; k++) { r.Runtime.Pump(); r.Clock.Now += 60_000; }
+        var st = r.Runtime.Supervisor.Status(AgentStage.Reconnaissance, r.Clock.Now);
+        r.HeartbeatAll(); r.Runtime.Tick();
+        var recon = StatusSnapshot.Build(r.Runtime, r.Clock.Now).Agents.Single(a => a.Name == "Reconnaissance");
+        Expect(st.State == "quarantined" && st.Crashes == 5 && Audits(r, "AGENT_QUARANTINED") == 1
+               && Off(r, AgentStage.ThreatDetection) == 0 && Off(r, AgentStage.TacticalML) == 0 && r.Store.Count("incidents") == 0
+               && recon.Health == "degraded",
+            "Five crashes within five minutes quarantine the stage; the stages that need it wait and nothing is decided");
+    }
+    {
+        var faults = new AgentFaultPlan();
+        using var r = new Rig(faults: faults);
+        string decoy = DecoyOf(r);
+        r.StartProcess(4000, 0, "explorer.exe", "trusted"); r.StartProcess(4001, 4000, "invoice_viewer.exe", "unsigned");
+        r.Runtime.Pump();
+        faults.Crash(AgentStage.Reconnaissance, 1);
+        r.StartProcess(4002, 4001, "helper.exe", "unsigned");
+        r.Emit(CaptureChannels.EtwKernelFile, ObservationKinds.FileRename, "file|00c0ffee|decoy0",
+            new() { ["process_key"] = Rig.Proc(4002), ["path"] = decoy });
+        r.Runtime.Pump(); r.Clock.Now += 1000; r.Runtime.Pump();
+        var inc = r.Store.ListIncidents(5).Single();
+        Expect(inc.CorrelationKey == Rig.Proc(4001), "A restarted Reconnaissance rebuilds the process tree from the journal: the finding keeps its lineage");
+    }
+    {
+        using var r = new Rig();
+        TripDecoy(r); r.Runtime.Pump();
+        var inc = r.Store.ListIncidents(5).Single();
+        var m = typeof(CoreRuntime).GetMethod("OverwatchDecide", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        bool refused = false;
+        try { m.Invoke(r.Runtime, [inc, r.Store.GetEvidence(inc.IncidentId), r.Clock.Now, null, null]); }
+        catch (System.Reflection.TargetInvocationException ex) when (ex.InnerException is InvalidOperationException) { refused = true; }
+        Expect(refused, "Overwatch refuses to decide outside the decision stage");
+        bool sentry = false;
+        try { AgentFaultPlan.StageOf(AgentId.Sentry); } catch (ArgumentException) { sentry = true; }
+        Expect(sentry, "Sentry (the trusted ingestor) is not a schedulable stage and cannot be faulted");
+    }
+    {
+        using var r = new Rig();
+        TripDecoy(r); r.Runtime.Pump();
+        long head = r.Store.JournalHead();
+        r.Store.Db.Execute("DELETE FROM consumer_offsets WHERE consumer_name LIKE 'agent:%'");
+        var again = new CoreRuntime(r.Store, r.Ingestor, r.Intake, r.Runtime.Broker, new ProtectedTargets(), new CoreOptions(Rig.Device), r.Clock.Read);
+        Expect(AgentSupervisor.JournalStages.All(s => again.Supervisor.Offset(s) == head) && again.Pump() == 0,
+            "A store made before B2 carries on: each stage starts from the old pipeline offset");
+    }
+}
+
 Section("End-to-end decision safety (seven agents, simulation)");
 {
     using (var r = new Rig())

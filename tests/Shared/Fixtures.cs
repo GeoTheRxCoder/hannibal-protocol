@@ -65,10 +65,13 @@ public sealed class Rig : IDisposable
     public CoreRuntime Runtime;
     public readonly Dictionary<string, ObservationSigner> Collectors = new();
     public bool BrokerOnline = true;
+    /// <summary>Engineering-simulation fault injection (slice B2); null unless a test or scenario passes one.</summary>
+    public readonly AgentFaultPlan? Faults;
 
     public Rig(bool calibrationAttested = true, bool loadPolicy = true, string? dir = null, long startMs = 1_900_000_000_000L,
-        Hannibal.Contracts.Events.AdmissionSettings? admission = null)
+        Hannibal.Contracts.Events.AdmissionSettings? admission = null, AgentFaultPlan? faults = null)
     {
+        Faults = faults;
         Clock = new FakeClock(startMs);
         Dir = dir ?? Path.Combine(Path.GetTempPath(), "hannibal-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Dir);
@@ -78,7 +81,7 @@ public sealed class Rig : IDisposable
         Intake = new BundleIntake(Store, trust, Clock.Read);
         Broker = NewBroker();
         var client = new BrokerClient(SessionKey, f => BrokerOnline ? Broker.Handle(f) : null, Clock.Read);
-        Runtime = new CoreRuntime(Store, Ingestor, Intake, client, new ProtectedTargets(), new CoreOptions(Device), Clock.Read);
+        Runtime = new CoreRuntime(Store, Ingestor, Intake, client, new ProtectedTargets(), new CoreOptions(Device), Clock.Read, faults);
 
         foreach (var ch in new[] { CaptureChannels.EtwKernelProcess, CaptureChannels.EtwKernelNetwork, CaptureChannels.EtwKernelFile,
                      CaptureChannels.EtwKernelRegistry, CaptureChannels.Sysmon, CaptureChannels.HashProbe })
