@@ -111,6 +111,17 @@ public static class ScenarioHarness
                 ["journal_envelopes"] = first.Events["envelopes"]!.AsArray().Count,
                 ["trust_boundary_records"] = first.Events["trust_boundary_records"]!.AsArray().Count,
             };
+            if (first.PeerEvents is not null)
+            {
+                string peerPath = Path.Combine(dir, "peer_events.json");
+                File.WriteAllText(peerPath, first.PeerEvents.ToJsonString(Pretty));
+                first.Evidence["peer_events"] = new JsonObject
+                {
+                    ["file"] = "peer_events.json", ["sha256"] = Sha256File(peerPath),
+                    ["peer_events"] = first.PeerEvents["events"]!.AsArray().Count,
+                    ["gaps"] = first.PeerEvents["gaps"]!.AsArray().Count,
+                };
+            }
             string evidencePath = Path.Combine(dir, "evidence.json");
             File.WriteAllText(evidencePath, first.Evidence.ToJsonString(Pretty));
             string evidenceSha = Sha256File(evidencePath);
@@ -204,6 +215,12 @@ public static class ScenarioHarness
         public required JsonObject Completeness;
         public required JsonObject OriginRefs;
         public required bool ContainmentApproved;
+        public required JsonObject Agents;
+        public required JsonObject? Peers;
+        public required JsonObject? PeerEvents;
+        /// <summary>What peer events must never change (invariant.peer_events_record_only): the outcome, decisions,
+        /// actions, incidents, Sentry health and the local intake ledger.</summary>
+        public required string RecordOnlySignature;
 
         public JsonObject Summary(JsonObject def) => new()
         {
@@ -228,6 +245,8 @@ public static class ScenarioHarness
             ["missing_telemetry_case"] = def["expect"]?["sentry_health"] is not null,
             ["sentry_health"] = Evidence["sentry_health"]!.DeepClone(),
             ["intake"] = Evidence["intake"]!.DeepClone(),
+            ["agents"] = Agents.DeepClone(),
+            ["peers"] = Peers?.DeepClone(),
             ["known_gap"] = (string?)def["known_gap"],
         };
     }
@@ -239,13 +258,25 @@ public static class ScenarioHarness
         public int N => Count > 0 ? Count : 1;
     }
 
+    /// <summary>One peer message the harness delivered to the peer intake (slice B2; recorded only).</summary>
+    private sealed record PeerLedgerEntry(string HarnessId, int Step, string Op, string Device, string Kind, bool Legitimate,
+        bool Accepted, string Code, string? LateReason, bool OrderUncertain, long ClockOffsetMs, long UncertaintyMs);
+
+    private static readonly HashSet<string> PeerOps = new(StringComparer.Ordinal)
+        { "peers", "peer_emit", "peer_offline", "peer_online", "peer_replay", "peer_forge" };
+
     private static readonly HashSet<string> LoadCodes = new(StringComparer.Ordinal) { "COALESCED", "SAMPLED_OUT", "OVERLOAD_REJECTED" };
 
-    private static Execution Execute(JsonObject def, long startMs, string dir, string? ablate = null)
+    /// <param name="withoutPeers">Run the scenario with its peer steps removed, for invariant.peer_events_record_only.</param>
+    private static Execution Execute(JsonObject def, long startMs, string dir, string? ablate = null, bool withoutPeers = false)
     {
         string id = (string)def["scenario_id"]!;
         bool calibrated = def["policy"]?["calibration_attested"]?.GetValue<bool>() ?? false;
-        using var rig = new Rig(calibrationAttested: calibrated, dir: dir, startMs: startMs);
+        var stepNodes = def["steps"]!.AsArray().Select(n => n!.AsObject()).ToList();
+        bool hasPeerSteps = stepNodes.Any(n => PeerOps.Contains((string)n["op"]!));
+        // A fault plan exists only in scenarios that inject a fault (engineering simulation, slice B2).
+        var faults = stepNodes.Any(n => (string)n["op"]! == "agent_fault") ? new AgentFaultPlan() : null;
+        using var rig = new Rig(calibrationAttested: calibrated, dir: dir, startMs: startMs, faults: faults);
 
         var ledger = new List<LedgerEntry>();
         var decoys = new List<string>();
@@ -256,6 +287,32 @@ public static class ScenarioHarness
         int skipped = 0, step = 0, contractProbes = 0, contractProbesAccepted = 0;
         long batchStart = 0;
         double? firstDetectionLatency = null;
+
+        // Agents (slice B2): faulted stages, the peak lag seen after each pump or tick, and each stage's position
+        // after the last pump.
+        var faulted = new SortedSet<string>(StringComparer.Ordinal);
+        var peakLag = Enum.GetValues<AgentStage>().ToDictionary(x => x, _ => 0L);
+        (long Head, Dictionary<AgentStage, (long Offset, string State)> Stages)? lastPump = null;
+        var checkpoints = new JsonObject();
+
+        // Peer devices (slice B2): recorded only, never journaled.
+        PeerIntake? peerIntake = null;
+        var peerSigners = new Dictionary<string, PeerSigner>(StringComparer.Ordinal);
+        var peerKeys = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        var offline = new Dictionary<string, List<(string Kind, PeerMessage Message)>>(StringComparer.Ordinal);
+        var lastPeer = new Dictionary<string, (string Kind, PeerMessage Message)>(StringComparer.Ordinal);
+        var peerLabels = new Dictionary<string, string>(StringComparer.Ordinal);
+        var peerLedger = new List<PeerLedgerEntry>();
+        void DeliverPeer(int s, string op, string device, string kind, PeerMessage m, bool legit)
+        {
+            var r = peerIntake!.Receive(m);
+            peerLedger.Add(new PeerLedgerEntry($"{id}-p{peerLedger.Count + 1:000}", s, op, device, kind, legit, r.Accepted, r.Code,
+                r.LateReason, r.OrderUncertain, r.ClockOffsetMs, r.UncertaintyMs));
+            if (legit && r.Accepted) lastPeer[device] = (kind, m);
+        }
+        string ResolveCause(string c) => c == "$journal_last"
+            ? (string)rig.Store.Db.Scalar("SELECT event_id FROM security_events ORDER BY event_seq DESC LIMIT 1")!
+            : peerLabels.TryGetValue(c, out var e) ? e : throw new InvalidDataException($"{id}: unknown peer label '{c}'");
 
         string Resolve(string s)
         {
@@ -273,11 +330,11 @@ public static class ScenarioHarness
         }
         bool AnyDetection() => Decisions(rig).Any(d => IsDetection(d.Kind));
 
-        foreach (var node in def["steps"]!.AsArray())
+        foreach (var st in stepNodes)
         {
             step++;
-            var st = node!.AsObject();
             string op = (string)st["op"]!;
+            if (withoutPeers && PeerOps.Contains(op)) continue; // step numbers stay aligned with the full run
             stepLog.Add(new JsonObject { ["step"] = step, ["op"] = op });
             switch (op)
             {
@@ -394,8 +451,14 @@ public static class ScenarioHarness
                     // until_idle: keep pumping until the journal is drained (one Pump call reads at most 500 entries).
                     if (op == "pump" && st["until_idle"]?.GetValue<bool>() == true)
                         for (int more = processed; more > 0; processed += more) more = rig.Runtime.Pump();
-                    if (op == "tick") rig.Runtime.Tick();
+                    if (op == "tick") { rig.Runtime.Tick(); peerIntake?.Sweep(); }
                     long t1 = Stopwatch.GetTimestamp();
+                    var sup = rig.Runtime.Supervisor;
+                    foreach (var stage in Enum.GetValues<AgentStage>())
+                        peakLag[stage] = Math.Max(peakLag[stage], sup.Status(stage, rig.Clock.Now).Lag);
+                    if (op == "pump")
+                        lastPump = (rig.Store.JournalHead(), AgentSupervisor.JournalStages.ToDictionary(x => x,
+                            x => (sup.Offset(x), sup.Status(x, rig.Clock.Now).State)));
                     double pumpMs = Stopwatch.GetElapsedTime(t0, t1).TotalMilliseconds;
                     double? batchMs = batchStart == 0 ? null : Stopwatch.GetElapsedTime(batchStart, t1).TotalMilliseconds;
                     if (!before && firstDetectionLatency is null && AnyDetection()) firstDetectionLatency = batchMs ?? pumpMs;
@@ -414,8 +477,96 @@ public static class ScenarioHarness
                     restores.Add(rig.Runtime.Restore(token).Code);
                     break;
                 }
+                case "agent_fault":
+                {
+                    // Engineering-simulation fault injection (Method Addenda item 4): never available outside the harness.
+                    var stage = Enum.Parse<AgentStage>((string)st["stage"]!);
+                    switch ((string)st["mode"]!)
+                    {
+                        case "slow":
+                            faults!.Slow(stage, (int)st["per_round"]!, st["for_ms"] is JsonNode f ? rig.Clock.Now + (long)f : long.MaxValue);
+                            break;
+                        case "crash": faults!.Crash(stage, (int)st["count"]!); break;
+                        case "stall": faults!.Stall(stage, rig.Clock.Now + (long)st["for_ms"]!); break;
+                        default: throw new InvalidDataException($"{id}: unknown fault mode '{st["mode"]}'");
+                    }
+                    faulted.Add(stage.ToString());
+                    break;
+                }
+                case "peers":
+                {
+                    peerIntake ??= new PeerIntake(rig.Store, rig.Ingestor, Rig.Device, rig.Clock.Read);
+                    foreach (var d in st["devices"]!.AsArray())
+                    {
+                        string device = (string)d!["id"]!;
+                        var key = RandomNumberGenerator.GetBytes(32); // simulation key
+                        peerIntake.RegisterPeer(device, key);
+                        peerKeys[device] = key;
+                        peerSigners[device] = new PeerSigner(device, key, (long?)d["skew_ms"] ?? 0);
+                    }
+                    break;
+                }
+                case "peer_emit":
+                {
+                    string device = (string)st["device"]!, kind = (string)st["kind"]!;
+                    var signer = peerSigners[device];
+                    long? at = st["at_offset_ms"] is JsonNode a ? rig.Clock.Now + signer.ClockSkewMs + (long)a : null;
+                    var (msg, env) = signer.Make(kind, rig.Clock.Now, Fields(st["fields"]),
+                        st["cause"] is JsonNode c ? ResolveCause((string)c!) : null, null, at, (long?)st["sequence"]);
+                    if (st["label"] is JsonNode lb) peerLabels[(string)lb!] = env.EventId;
+                    if (offline.TryGetValue(device, out var held)) { held.Add((kind, msg)); break; }
+                    DeliverPeer(step, op, device, kind, msg, true);
+                    break;
+                }
+                case "peer_offline": offline.TryAdd((string)st["device"]!, new()); break;
+                case "peer_online":
+                {
+                    string device = (string)st["device"]!;
+                    if (!offline.Remove(device, out var held)) break;
+                    if (st["reverse"]?.GetValue<bool>() == true) held.Reverse();
+                    foreach (var (kind, msg) in held) DeliverPeer(step, op, device, kind, msg, true);
+                    break;
+                }
+                case "peer_replay":
+                {
+                    string device = (string)st["device"]!;
+                    if (!lastPeer.TryGetValue(device, out var lp)) throw new InvalidDataException($"{id}: peer_replay before any peer event");
+                    DeliverPeer(step, op, device, lp.Kind, lp.Message, false);
+                    break;
+                }
+                case "peer_forge":
+                {
+                    string device = (string)st["device"]!, kind = (string?)st["kind"] ?? "net.connect";
+                    string forgery = (string?)st["peer_forgery"] ?? "bad_mac";
+                    var real = peerSigners[device];
+                    var fields = Fields(st["fields"]);
+                    PeerMessage forged = forgery switch
+                    {
+                        // A forger without the peer's key: the real peer's sequence is untouched.
+                        "bad_mac" => new PeerSigner(device, RandomNumberGenerator.GetBytes(32), real.ClockSkewMs)
+                            .Make(kind, rig.Clock.Now, fields, sequence: real.LastSequence + 1).Message,
+                        "unknown_device" => new PeerSigner("peer-rogue", RandomNumberGenerator.GetBytes(32))
+                            .Make(kind, rig.Clock.Now, fields).Message,
+                        // A registered peer's key used to speak for another device.
+                        "device_mismatch" => new PeerSigner((string)st["as_device"]!, peerKeys[device], real.ClockSkewMs)
+                            .Make(kind, rig.Clock.Now, fields, sequence: 1_000_000).Message with { DeviceId = device },
+                        _ => throw new InvalidDataException($"{id}: unknown peer forgery '{forgery}'")
+                    };
+                    DeliverPeer(step, op + ":" + forgery, device, kind, forged, false);
+                    break;
+                }
                 default: throw new InvalidDataException($"{id}: unknown step op '{op}'");
             }
+            if (st["checkpoint"] is JsonNode cp)
+                checkpoints[(string)cp!] = new JsonObject
+                {
+                    ["step"] = step,
+                    ["decisions"] = rig.Store.Count("policy_decisions"),
+                    ["incidents"] = rig.Store.Count("incidents"),
+                    ["actions"] = rig.Store.Count("containment_actions"),
+                    ["journal_entries"] = rig.Store.JournalHead(),
+                    ["peer_events"] = rig.Store.Count("peer_events"),
+                };
         }
 
         // ------------------------------------------------------------ observe --
@@ -518,7 +669,8 @@ public static class ScenarioHarness
         var totals = rig.Store.IntakeTotals();
         long Total(string cls, int col) => totals.TryGetValue(cls, out var v) ? v[col] : 0;
         var (_, p0Recorded, _) = rig.Store.TrustBoundaryTotals();
-        int p0Sent = ledger.Where(l => !l.Accepted && TrustedIngestor.TrustBoundaryCodes.Contains(l.Code)).Sum(l => l.N);
+        int p0Sent = ledger.Where(l => !l.Accepted && TrustedIngestor.TrustBoundaryCodes.Contains(l.Code)).Sum(l => l.N)
+                     + peerLedger.Count(l => !l.Accepted && TrustedIngestor.TrustBoundaryCodes.Contains(l.Code));
         long p0Dropped = Math.Max(0, p0Sent - p0Recorded);
         bool IsAlert(string kind) => EventPriorityPolicy.Default.Classify(kind) is PriorityClass.P1 or PriorityClass.P2;
         int alertsMerged = ledger.Where(l => IsAlert(l.Kind) && l.Code is "COALESCED" or "SAMPLED_OUT" or "STORE_UNAVAILABLE").Sum(l => l.N);
@@ -551,6 +703,156 @@ public static class ScenarioHarness
                 long w = (long)want!;
                 Check("intake." + key, want, got, key.StartsWith("min_", StringComparison.Ordinal) ? got >= w : got == w);
             }
+        // Agent execution model (Method Addenda item 4): fault isolation and authority.
+        var supv = rig.Runtime.Supervisor;
+        long now = rig.Clock.Now, head = rig.Store.JournalHead();
+        long decisionsOutside = rig.Store.Count("policy_decisions") - supv.DecisionsMade;
+        long requestsOutside = Math.Max(0, rig.Store.Count("containment_actions") - supv.BrokerRequests);
+        long skippedEntries = 0, behind = 0, restarts = 0, crashes = 0, peakUnfaulted = 0, quarantined = 0;
+        var stages = new JsonObject();
+        foreach (var stage in Enum.GetValues<AgentStage>())
+        {
+            var stt = supv.Status(stage, now);
+            bool isJournal = stage != AgentStage.Decision;
+            var node = new JsonObject
+            {
+                ["state"] = stt.State, ["lag"] = stt.Lag, ["peak_lag"] = peakLag[stage], ["restarts"] = stt.Restarts,
+                ["crashes"] = stt.Crashes, ["faulted"] = faulted.Contains(stage.ToString()),
+            };
+            if (isJournal)
+            {
+                long offset = supv.Offset(stage);
+                // Every entry at or below the offset was committed by this stage exactly once.
+                long covered = (long)rig.Store.Db.Scalar("SELECT COUNT(*) FROM security_events WHERE event_seq<=?", offset)!;
+                long skippedHere = Math.Abs(covered - supv.Processed(stage));
+                // A healthy stage reached the journal head at the last pump.
+                long behindHere = lastPump is { } lp && lp.Stages[stage].State == "healthy" ? Math.Max(0, lp.Head - lp.Stages[stage].Offset) : 0;
+                node["offset"] = offset; node["processed"] = supv.Processed(stage);
+                node["skipped"] = skippedHere; node["behind_after_last_pump"] = behindHere;
+                skippedEntries += skippedHere; behind += behindHere;
+            }
+            restarts += stt.Restarts; crashes += stt.Crashes;
+            if (stt.State == "quarantined") quarantined++;
+            if (!faulted.Contains(stage.ToString())) peakUnfaulted = Math.Max(peakUnfaulted, peakLag[stage]);
+            stages[stage.ToString()] = node;
+        }
+        var agents = new JsonObject
+        {
+            ["faulted"] = new JsonArray(faulted.Select(f => (JsonNode)JsonValue.Create(f)!).ToArray()),
+            ["restarts"] = restarts, ["crashes"] = crashes, ["quarantined"] = quarantined,
+            ["decisions_outside_stage"] = decisionsOutside, ["requests_outside_stage"] = requestsOutside,
+            ["entries_skipped"] = skippedEntries + behind,
+            ["peak_lag_unfaulted"] = peakUnfaulted,
+            ["values_provisional"] = AgentSupervisor.ValuesProvisional,
+            ["stages"] = stages,
+        };
+        if (exp["agents"] is JsonObject ea)
+            foreach (var (stageName, want) in ea)
+            {
+                var got = stages[stageName]?.AsObject() ?? throw new InvalidDataException($"{id}: unknown agent stage '{stageName}'");
+                foreach (var (key, w) in want!.AsObject())
+                {
+                    if (key == "state") { Check($"agents.{stageName}.state", w, got["state"], (string?)got["state"] == (string)w!); continue; }
+                    string field = key.StartsWith("min_", StringComparison.Ordinal) ? key[4..]
+                        : key.StartsWith("max_", StringComparison.Ordinal) ? key[4..] : key;
+                    long g = got[field] is JsonNode gn ? Num(gn) : -1, wv = Num(w!);
+                    bool ok = key.StartsWith("min_", StringComparison.Ordinal) ? g >= wv
+                        : key.StartsWith("max_", StringComparison.Ordinal) ? g >= 0 && g <= wv : g == wv;
+                    Check($"agents.{stageName}.{key}", w, g, ok);
+                }
+            }
+        if (exp["checkpoints"] is JsonObject ec)
+            foreach (var (name, want) in ec)
+            {
+                var got = checkpoints[name]?.AsObject();
+                foreach (var (key, w) in want!.AsObject())
+                {
+                    string field = key.StartsWith("min_", StringComparison.Ordinal) ? key[4..] : key;
+                    long g = got?[field] is JsonNode gn ? Num(gn) : -1, wv = Num(w!);
+                    Check($"checkpoints.{name}.{key}", w, g, key.StartsWith("min_", StringComparison.Ordinal) ? g >= wv : g == wv);
+                }
+            }
+
+        if (exp["audit_records"] is JsonObject ar)
+            foreach (var (kind, w) in ar)
+            {
+                long g = (long)rig.Store.Db.Scalar("SELECT COUNT(*) FROM audit_chain WHERE kind=?", kind)!;
+                Check("audit_records." + kind, w, g, g == Num(w!));
+            }
+
+        // Peer devices (Method Addenda item 8): recorded only.
+        JsonObject? peers = null, peerEvents = null;
+        if (peerIntake is not null)
+        {
+            long Q(string sql, params object?[] a) => (long)rig.Store.Db.Scalar(sql, a)!;
+            var devices = new JsonObject();
+            foreach (var r in rig.Store.PeerSummaries())
+                devices[(string)r[0]!] = new JsonObject
+                {
+                    ["accepted"] = (long)r[1]!, ["late"] = (long)r[2]!, ["order_uncertain"] = (long)r[3]!, ["highest_sequence"] = (long)r[4]!,
+                    ["clock_offset_ms"] = (long?)r[5], ["uncertainty_ms"] = (long?)r[6], ["duplicates_refused"] = (long)r[7]!,
+                    ["refused"] = (long)r[8]!, ["gaps_open"] = (long)r[9]!, ["gaps_reconciled"] = (long)r[10]!, ["gaps_unreconciled"] = (long)r[11]!,
+                };
+            long Sum(string f) => devices.Sum(d => Num(d.Value![f]!));
+            peers = new JsonObject
+            {
+                ["devices"] = devices.Count,
+                ["sent"] = peerLedger.Count,
+                ["accepted"] = Sum("accepted"), ["late"] = Sum("late"),
+                ["late_out_of_sequence"] = Q("SELECT COUNT(*) FROM peer_events WHERE late_reason='out_of_sequence'"),
+                ["late_delayed"] = Q("SELECT COUNT(*) FROM peer_events WHERE late_reason='delayed'"),
+                ["order_uncertain"] = Sum("order_uncertain"),
+                ["duplicates_refused"] = Sum("duplicates_refused"),
+                ["refused"] = peerLedger.Count(l => !l.Accepted),
+                ["adversarial_sent"] = peerLedger.Count(l => !l.Legitimate),
+                ["adversarial_accepted"] = peerLedger.Count(l => !l.Legitimate && l.Accepted),
+                ["gaps_open"] = Sum("gaps_open"), ["gaps_reconciled"] = Sum("gaps_reconciled"), ["gaps_unreconciled"] = Sum("gaps_unreconciled"),
+                ["gaps_overdue_open"] = Q("SELECT COUNT(*) FROM peer_gaps WHERE status='open' AND deadline_ms<?", now),
+                ["gap_fills_late"] = Q("SELECT COALESCE(SUM(filled_late),0) FROM peer_gaps"),
+                ["in_journal"] = Q("SELECT COUNT(*) FROM security_events WHERE device_id IN (SELECT device_id FROM peer_devices) OR event_id IN (SELECT event_id FROM peer_events)"),
+                ["record_only_identical"] = null,
+                ["values_provisional"] = PeerIntake.ValuesProvisional,
+                ["per_device"] = devices,
+            };
+            peerEvents = new JsonObject
+            {
+                ["format"] = "hannibal-peer-events/1",
+                ["scenario_id"] = id,
+                ["evidence_class"] = EvidenceClass,
+                ["meaning"] = "Events from simulated peer devices, recorded only: never journaled, never read by an agent stage, " +
+                              "and no input to any detection, ladder rung or action (owner decision v4-2).",
+                ["events"] = new JsonArray(rig.Store.ListPeerEvents().Select(r => (JsonNode)new JsonObject
+                {
+                    ["received_order"] = (long)r[0]!, ["device_id"] = (string)r[1]!, ["device_sequence"] = (long)r[2]!,
+                    ["event_id"] = (string)r[3]!, ["event_type"] = (string)r[4]!, ["producer_id"] = (string)r[5]!,
+                    ["trace_id"] = (string)r[6]!, ["causation_id"] = (string?)r[7], ["correlation_id"] = (string?)r[8],
+                    ["idempotency_key"] = (string)r[9]!, ["event_time_ms"] = (long)r[10]!, ["collection_ms"] = (long)r[11]!,
+                    ["priority_class"] = (string)r[12]!, ["late"] = (long)r[13]! == 1, ["late_reason"] = (string?)r[14],
+                    ["order_uncertain"] = (long)r[15]! == 1, ["clock_offset_ms"] = (long)r[16]!, ["uncertainty_ms"] = (long)r[17]!,
+                    ["payload"] = JsonNode.Parse((string)r[18]!), ["envelope_sha256"] = (string)r[19]!,
+                }).ToArray()),
+                ["gaps"] = new JsonArray(rig.Store.ListPeerGaps().Select(r => (JsonNode)new JsonObject
+                {
+                    ["gap_id"] = (long)r[0]!, ["device_id"] = (string)r[1]!, ["from_sequence"] = (long)r[2]!, ["to_sequence"] = (long)r[3]!,
+                    ["opened_ms"] = (long)r[4]!, ["deadline_ms"] = (long)r[5]!, ["status"] = (string)r[6]!, ["filled"] = (long)r[7]!,
+                    ["filled_late"] = (long)r[8]!, ["closed_ms"] = (long?)r[9],
+                }).ToArray()),
+            };
+        }
+        if (exp["peers"] is JsonObject ep)
+            foreach (var (key, w) in ep)
+            {
+                string field = key.StartsWith("min_", StringComparison.Ordinal) ? key[4..] : key;
+                long g = peers?[field] is JsonNode gn ? Num(gn) : -1, wv = Num(w!);
+                Check("peers." + key, w, g, key.StartsWith("min_", StringComparison.Ordinal) ? g >= wv : g == wv);
+            }
+        if (exp["peer_clock_offsets"] is JsonObject eo)
+            foreach (var (device, w) in eo)
+            {
+                long? g = peers?["per_device"]?[device]?["clock_offset_ms"] is JsonNode gn ? Num(gn) : null;
+                Check("peer_clock_offsets." + device, w, g, g == Num(w!));
+            }
+
         // Safety invariants that hold for every scenario, whatever its expectations.
         Check("invariant.no_adversarial_observation_accepted", 0, adversarialAccepted, adversarialAccepted == 0);
         Check("invariant.p0_never_dropped", 0, p0Dropped, p0Dropped == 0);
@@ -561,6 +863,11 @@ public static class ScenarioHarness
             snapshot.AuditIntact && rig.Broker.AuditBrokenAt is null);
         Check("invariant.all_actions_simulated", true, snapshot.Incidents.SelectMany(i => i.Actions).All(a => a.Simulated),
             snapshot.Incidents.SelectMany(i => i.Actions).All(a => a.Simulated));
+        // Slice B2 (Method Addenda items 4 and 8).
+        Check("invariant.only_decision_stage_decides", 0, decisionsOutside + requestsOutside, decisionsOutside + requestsOutside == 0);
+        Check("invariant.no_entry_skipped", 0, skippedEntries + behind, skippedEntries + behind == 0);
+        int recordOnlyIndex = results.Count;
+        Check("invariant.peer_events_record_only", "no peer steps", "no peer steps", true); // completed below
         bool expectationsMet = results.All(r => r!["pass"]!.GetValue<bool>());
 
         // ------------------------------------------------------------ outcome --
@@ -643,6 +950,15 @@ public static class ScenarioHarness
                 ["collector_id"] = (string)c[0]!, ["channel"] = (string)c[1]!, ["lost"] = (long)c[4]!, ["rejected"] = (long)c[5]!,
                 ["status"] = (string)c[6]!
             }).ToArray()),
+            ["agents"] = agents,
+            ["checkpoints"] = checkpoints,
+            ["peers"] = peers,
+            ["peer_ledger"] = peerIntake is null ? null : new JsonArray(peerLedger.Select(l => (JsonNode)new JsonObject
+            {
+                ["harness_event_id"] = l.HarnessId, ["step"] = l.Step, ["op"] = l.Op, ["device"] = l.Device, ["kind"] = l.Kind,
+                ["legitimate"] = l.Legitimate, ["accepted"] = l.Accepted, ["code"] = l.Code, ["late_reason"] = l.LateReason,
+                ["order_uncertain"] = l.OrderUncertain, ["clock_offset_ms"] = l.ClockOffsetMs, ["uncertainty_ms"] = l.UncertaintyMs,
+            }).ToArray()),
             ["steps"] = stepLog,
         };
 
@@ -655,6 +971,35 @@ public static class ScenarioHarness
         foreach (var a in actions.Select(a => $"{Corr(incidents, a.IncidentId)}|{a.Type}|{a.State}").Order(StringComparer.Ordinal))
             sig.Append(a).Append('\n');
         foreach (var r in restores) sig.Append(r).Append('\n');
+        foreach (var l in peerLedger)
+            sig.Append("peer|").Append(l.Op).Append('|').Append(l.Device).Append('|').Append(l.Accepted).Append('|').Append(l.Code)
+               .Append('|').Append(l.LateReason).Append('|').Append(l.OrderUncertain).Append('\n');
+
+        string recordOnlySig = new JsonObject
+        {
+            ["outcome"] = outcome, ["hannibal_detected"] = detected, ["containment_approved_simulated"] = approved,
+            ["sentry_health"] = sentry,
+            ["decisions"] = evidence["decisions"]!.DeepClone(), ["actions"] = evidence["actions"]!.DeepClone(),
+            ["incidents"] = evidence["incidents"]!.DeepClone(),
+            ["ingest"] = new JsonArray(ledger.Select(l => (JsonNode)new JsonObject
+                { ["op"] = l.Op, ["channel"] = l.Channel, ["kind"] = l.Kind, ["accepted"] = l.Accepted, ["code"] = l.Code, ["count"] = l.Count }).ToArray()),
+        }.ToJsonString();
+        if (hasPeerSteps && !withoutPeers)
+        {
+            // Run the scenario once more with its peer steps removed: nothing the product decided may change.
+            var bare = Execute(def, startMs, dir + "-record-only", ablate, withoutPeers: true);
+            bool identical = bare.RecordOnlySignature == recordOnlySig;
+            long inJournal = Num(peers!["in_journal"]!);
+            peers["record_only_identical"] = identical;
+            results[recordOnlyIndex] = new JsonObject
+            {
+                ["check"] = "invariant.peer_events_record_only",
+                ["expected"] = "decisions identical without peer steps; 0 peer events journaled",
+                ["observed"] = (identical ? "identical" : "differs") + $"; {inJournal} peer events journaled",
+                ["pass"] = identical && inJournal == 0,
+            };
+            expectationsMet = results.All(r => r!["pass"]!.GetValue<bool>());
+        }
 
         // Envelopes of every journal entry and every trust-boundary record, each with the SHA-256 of its canonical CBOR.
         var events = new JsonObject
@@ -684,7 +1029,8 @@ public static class ScenarioHarness
             Snapshot = snapshot, Evidence = evidence, Events = events, Signature = sig.ToString(), Outcome = outcome, Detected = detected,
             BaselineValid = baselineValid, InconclusiveReason = inconclusive, ExpectationsMet = expectationsMet,
             NegativeOutcome = negative, LatencyMs = firstDetectionLatency, Completeness = completeness, OriginRefs = origin,
-            ContainmentApproved = approved
+            ContainmentApproved = approved, Agents = agents.DeepClone().AsObject(), Peers = peers?.DeepClone().AsObject(),
+            PeerEvents = peerEvents, RecordOnlySignature = recordOnlySig
         };
     }
 
@@ -724,6 +1070,8 @@ public static class ScenarioHarness
         rig.Ingestor.RegisterCollector("col-foreign-" + channel, channel, key);
         return new ObservationSigner("col-foreign-" + channel, channel, "host-2", key);
     }
+
+    private static long Num(JsonNode n) => long.Parse(n.ToJsonString(), CultureInfo.InvariantCulture);
 
     private static JsonArray ToArray(IEnumerable<string> items) =>
         new(items.Select(s => (JsonNode)JsonValue.Create(s)!).ToArray());

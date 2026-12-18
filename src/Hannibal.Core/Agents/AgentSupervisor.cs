@@ -134,6 +134,15 @@ public sealed class AgentSupervisor
     public long BrokerRequests { get; internal set; }
     public int DecisionQueueLength { get; internal set; }
 
+    private readonly Dictionary<AgentStage, long> _processed = JournalStages.ToDictionary(s => s, _ => 0L);
+
+    /// <summary>Journal entries a stage committed since this supervisor started (each once, in sequence order).
+    /// With the offset this shows that no entry was skipped: a stage that started at offset 0 has processed
+    /// exactly the entries at or below its offset.</summary>
+    public long Processed(AgentStage s) => _processed.GetValueOrDefault(s);
+
+    internal void NoteProcessed(AgentStage s) => _processed[s]++;
+
     public AgentSupervisor(HannibalStore store, AgentFaultPlan? faults, string legacyConsumer, long nowMs)
     {
         _store = store; _faults = faults;

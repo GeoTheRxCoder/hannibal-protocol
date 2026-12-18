@@ -148,6 +148,7 @@ public sealed class CoreRuntime
                     });
                     afterCommit?.Invoke();
                     offset[s] = seq;
+                    _sup.NoteProcessed(s);
                     taken[s]++;
                     progressed.Add(seq);
                 }

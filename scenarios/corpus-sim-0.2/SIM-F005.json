@@ -1,0 +1,120 @@
+{
+  "scenario_id": "SIM-F005",
+  "title": "TacticalML is slow during a decoy-touch chain",
+  "category": "event_fabric",
+  "threat_family": "ransomware_precursor",
+  "ground_truth": "malicious",
+  "severity": "high",
+  "cluster": "fabric-agents",
+  "expected_harm": "Bulk modification of user documents begins (synthetic stand-in: decoy renamed)",
+  "notes": "Agent execution model (Method Addenda item 4). TacticalML handles one journal entry per pump for 30 s. Reconnaissance, ThreatDetection and the decision stage do not wait for it: the detection and the Alert decision are made in the first pump, as in SIM-M001. TacticalML lags, shows slow, then catches up without skipping an entry.",
+  "steps": [
+    {
+      "op": "decoys",
+      "folders": [
+        "C:\\Users\\demo\\Documents"
+      ]
+    },
+    {
+      "op": "agent_fault",
+      "stage": "TacticalML",
+      "mode": "slow",
+      "per_round": 1,
+      "for_ms": 30000
+    },
+    {
+      "op": "process",
+      "pid": 4000,
+      "parent": 0,
+      "image": "explorer.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "process",
+      "pid": 4001,
+      "parent": 4000,
+      "image": "invoice_viewer.exe",
+      "signer": "unsigned"
+    },
+    {
+      "op": "process",
+      "pid": 4002,
+      "parent": 4001,
+      "image": "helper.exe",
+      "signer": "unsigned"
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-file",
+      "kind": "file.rename",
+      "subject": "file|00c0ffee|decoy0",
+      "fields": {
+        "process_key": "$proc:4002",
+        "path": "$decoy:0"
+      }
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-registry",
+      "kind": "persist.change",
+      "subject": "persist|run_key|hkcu\\...\\run\\updater",
+      "fields": {
+        "process_key": "$proc:4002"
+      }
+    },
+    {
+      "op": "pump",
+      "checkpoint": "first_pump"
+    },
+    {
+      "op": "advance",
+      "ms": 31000
+    },
+    {
+      "op": "pump",
+      "until_idle": true
+    },
+    {
+      "op": "heartbeat"
+    },
+    {
+      "op": "tick"
+    }
+  ],
+  "expect": {
+    "hannibal_detected": true,
+    "decision_kinds_any": [
+      "Alert"
+    ],
+    "max_decision": "Alert",
+    "reason_codes_any": [
+      "PROTECTED_TARGET"
+    ],
+    "rules_present": [
+      "R-CANARY",
+      "R-PERSIST-UNTRUSTED"
+    ],
+    "no_containment": true,
+    "checkpoints": {
+      "first_pump": {
+        "decisions": 1
+      }
+    },
+    "agents": {
+      "TacticalML": {
+        "min_peak_lag": 4,
+        "lag": 0,
+        "restarts": 0,
+        "state": "healthy"
+      },
+      "ThreatDetection": {
+        "max_peak_lag": 0,
+        "restarts": 0
+      },
+      "Reconnaissance": {
+        "max_peak_lag": 0
+      }
+    }
+  },
+  "provenance": "Synthetic fixture authored in this repository. No live sample, no real device data."
+}

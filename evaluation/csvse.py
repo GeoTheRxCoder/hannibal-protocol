@@ -103,10 +103,26 @@ def decision_signature(run_dir: Path) -> dict:
             "incidents": ev.get("incidents", []),
             "sentry_health": ev.get("sentry_health"),
             "ingest": [_ingest_entry(e) for e in ev.get("ledger", [])],
+            **_fabric_entries(ev),
         })
     return {"corpus_id": manifest["scenario_corpus_id"], "ablated_channel": manifest.get("ablated_channel"),
             "source_commit": manifest.get("source_commit"), "source_dirty": manifest.get("source_dirty"),
             "test_harness_version": manifest.get("test_harness_version"), "scenarios": out}
+
+
+def _fabric_entries(ev: dict) -> dict:
+    """Slice B2 parts of the signature, present only in scenarios that use them, so the signatures of
+    scenarios without agent faults or peer devices (all of corpus-sim-0.1) are unchanged: how each
+    faulted agent stage ended, and how the peer intake answered each peer message."""
+    out = {}
+    agents = ev.get("agents") or {}
+    if agents.get("faulted"):
+        out["agent_faults"] = {name: {k: st.get(k) for k in ("state", "restarts", "crashes")}
+                               for name, st in sorted((agents.get("stages") or {}).items())}
+    if ev.get("peer_ledger"):
+        out["peer_ingest"] = [{k: e.get(k) for k in ("op", "device", "kind", "accepted", "code", "late_reason",
+                                                     "order_uncertain")} for e in ev["peer_ledger"]]
+    return out
 
 
 def _ingest_entry(e: dict) -> dict:

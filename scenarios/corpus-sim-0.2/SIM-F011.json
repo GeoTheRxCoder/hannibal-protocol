@@ -1,0 +1,116 @@
+{
+  "scenario_id": "SIM-F011",
+  "title": "One peer sequence gap is reconciled in time; another is not",
+  "category": "event_fabric",
+  "threat_family": "peer_sequence_gap",
+  "ground_truth": "benign",
+  "severity": "low",
+  "cluster": "fabric-peers",
+  "expected_harm": "none",
+  "notes": "Peer peer-a skips sequence 3, which arrives 30 s later: the gap is reconciled and the event is kept and marked late (out of sequence). Then it skips 5 and 6. Neither arrives within the 5-minute deadline (provisional), so that gap becomes unreconciled; sequence 5 arrives afterwards and is still kept, marked late and counted as a late fill.",
+  "steps": [
+    {
+      "op": "peers",
+      "devices": [
+        {
+          "id": "peer-a",
+          "skew_ms": 0
+        }
+      ]
+    },
+    {
+      "op": "peer_emit",
+      "device": "peer-a",
+      "kind": "net.connect",
+      "fields": {
+        "process_key": ""
+      }
+    },
+    {
+      "op": "peer_emit",
+      "device": "peer-a",
+      "kind": "net.connect",
+      "fields": {
+        "process_key": ""
+      }
+    },
+    {
+      "op": "peer_emit",
+      "device": "peer-a",
+      "kind": "net.connect",
+      "fields": {
+        "process_key": ""
+      },
+      "sequence": 4,
+      "checkpoint": "gap_opened"
+    },
+    {
+      "op": "advance",
+      "ms": 30000
+    },
+    {
+      "op": "peer_emit",
+      "device": "peer-a",
+      "kind": "net.connect",
+      "fields": {
+        "process_key": ""
+      },
+      "sequence": 3
+    },
+    {
+      "op": "peer_emit",
+      "device": "peer-a",
+      "kind": "net.connect",
+      "fields": {
+        "process_key": ""
+      },
+      "sequence": 7
+    },
+    {
+      "op": "advance",
+      "ms": 301000
+    },
+    {
+      "op": "tick"
+    },
+    {
+      "op": "peer_emit",
+      "device": "peer-a",
+      "kind": "net.connect",
+      "fields": {
+        "process_key": ""
+      },
+      "sequence": 5
+    },
+    {
+      "op": "pump"
+    },
+    {
+      "op": "heartbeat"
+    },
+    {
+      "op": "tick"
+    }
+  ],
+  "expect": {
+    "hannibal_detected": false,
+    "no_containment": true,
+    "checkpoints": {
+      "gap_opened": {
+        "peer_events": 3
+      }
+    },
+    "peers": {
+      "accepted": 6,
+      "late": 2,
+      "late_out_of_sequence": 2,
+      "gaps_reconciled": 1,
+      "gaps_unreconciled": 1,
+      "gaps_open": 0,
+      "gaps_overdue_open": 0,
+      "gap_fills_late": 1,
+      "in_journal": 0
+    }
+  },
+  "provenance": "Synthetic fixture authored in this repository. No live sample, no real device data."
+}

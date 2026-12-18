@@ -178,6 +178,28 @@
       "owner": "Core/security lead",
       "source": "SPEC-001 Method Addenda, Event Serialization and Contract Validation (validation before an event reaches an agent); metric ID assigned in this repository (owner decisions of slice B)",
       "provisional": true
+    },
+    {
+      "metric_id": "M017",
+      "metric_name": "Agent fault isolation",
+      "target_or_rule": "0 policy decisions or broker requests made outside the decision stage and 0 journal entries skipped by an agent stage, including under an injected agent fault (slow, crash or stall); restarts and the peak lag of the agents that were not faulted are reported",
+      "gate": "Report",
+      "data_source": "Scenario harness evidence (agent supervisor state, per-stage offsets, decision and broker request counts)",
+      "cadence": "Per build",
+      "owner": "Core/security lead",
+      "source": "SPEC-001 Method Addenda item 4, agent execution model (owner decision R10); metric ID assigned in this repository (owner decisions v5, B-7)",
+      "provisional": true
+    },
+    {
+      "metric_id": "M018",
+      "metric_name": "Peer-event ordering integrity",
+      "target_or_rule": "0 duplicate or forged peer events accepted, 0 peer events in the journal or changing a decision, and 0 peer sequence gaps left open past their reconciliation deadline; late and order-uncertain peer events reported with counts",
+      "gate": "Report",
+      "data_source": "Scenario harness evidence (peer intake records, peer gaps, the record-only rerun)",
+      "cadence": "Per build",
+      "owner": "Core/security lead",
+      "source": "SPEC-001 Method Addenda item 8, per-device ordering and causal consistency (owner decisions R12 and v4-2, peer events recorded only); metric ID assigned in this repository (owner decisions v5, B-7)",
+      "provisional": true
     }
   ]
 }

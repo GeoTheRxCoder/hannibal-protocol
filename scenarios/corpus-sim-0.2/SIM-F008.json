@@ -1,0 +1,134 @@
+{
+  "scenario_id": "SIM-F008",
+  "title": "Three peer devices with skewed clocks; cross-device order is uncertain",
+  "category": "event_fabric",
+  "threat_family": "peer_clock_skew",
+  "ground_truth": "benign",
+  "severity": "low",
+  "cluster": "fabric-peers",
+  "expected_harm": "none",
+  "notes": "Per-device ordering (Method Addenda item 8, R12). Peer peer-b runs 90 s ahead and peer-c 45 s behind. Their events are recorded only, each with its estimated clock offset and uncertainty. A peer-b event caused by a peer-a event 0.5 s earlier, and one caused by a local journal event, cannot be ordered against their causes within the combined uncertainty and are marked order_uncertain; a peer-c event 10.5 s after its cause is not. No peer event reaches the journal or a decision.",
+  "steps": [
+    {
+      "op": "peers",
+      "devices": [
+        {
+          "id": "peer-a",
+          "skew_ms": 0
+        },
+        {
+          "id": "peer-b",
+          "skew_ms": 90000
+        },
+        {
+          "id": "peer-c",
+          "skew_ms": -45000
+        }
+      ]
+    },
+    {
+      "op": "process",
+      "pid": 4000,
+      "parent": 0,
+      "image": "explorer.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "process",
+      "pid": 4400,
+      "parent": 4000,
+      "image": "notes.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "peer_emit",
+      "device": "peer-a",
+      "kind": "net.connect",
+      "fields": {
+        "process_key": ""
+      },
+      "label": "a1"
+    },
+    {
+      "op": "advance",
+      "ms": 500
+    },
+    {
+      "op": "peer_emit",
+      "device": "peer-b",
+      "kind": "net.connect",
+      "fields": {
+        "process_key": ""
+      },
+      "cause": "a1"
+    },
+    {
+      "op": "advance",
+      "ms": 10000
+    },
+    {
+      "op": "peer_emit",
+      "device": "peer-c",
+      "kind": "net.connect",
+      "fields": {
+        "process_key": ""
+      },
+      "cause": "a1"
+    },
+    {
+      "op": "peer_emit",
+      "device": "peer-c",
+      "kind": "process.start",
+      "fields": {
+        "parent_key": "",
+        "image_name": "updater.exe",
+        "signer_status": "unsigned"
+      }
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-network",
+      "kind": "net.connect",
+      "subject": "tcp|v4|198.51.100.30|443|global",
+      "fields": {
+        "process_key": "$proc:4400"
+      }
+    },
+    {
+      "op": "peer_emit",
+      "device": "peer-b",
+      "kind": "net.connect",
+      "fields": {
+        "process_key": ""
+      },
+      "cause": "$journal_last"
+    },
+    {
+      "op": "pump"
+    },
+    {
+      "op": "heartbeat"
+    },
+    {
+      "op": "tick"
+    }
+  ],
+  "expect": {
+    "hannibal_detected": false,
+    "no_containment": true,
+    "peers": {
+      "devices": 3,
+      "accepted": 5,
+      "order_uncertain": 2,
+      "late": 0,
+      "refused": 0,
+      "in_journal": 0
+    },
+    "peer_clock_offsets": {
+      "peer-a": 0,
+      "peer-b": -90000,
+      "peer-c": 45000
+    }
+  },
+  "provenance": "Synthetic fixture authored in this repository. No live sample, no real device data."
+}

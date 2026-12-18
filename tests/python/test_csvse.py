@@ -152,3 +152,16 @@ def test_corpus_02_baseline_keeps_every_corpus_01_decision():
     b02 = json.loads(csvse.baseline_path("corpus-sim-0.2").read_text(encoding="utf-8"))["scenarios"]
     assert set(b01) < set(b02)
     assert {sid: b02[sid] for sid in b01} == b01
+
+
+def test_signature_adds_agent_faults_and_peer_ingest_only_where_used():
+    plain = csvse._fabric_entries({"agents": {"faulted": [], "stages": {"Decision": {"state": "healthy"}}}, "peers": None,
+                                   "peer_ledger": None})
+    assert plain == {}  # corpus-sim-0.1 signatures are unchanged by slice B2
+    ev = {"agents": {"faulted": ["ThreatDetection"],
+                     "stages": {"ThreatDetection": {"state": "healthy", "restarts": 2, "crashes": 2, "lag": 0}}},
+          "peer_ledger": [{"op": "peer_emit", "device": "peer-a", "kind": "net.connect", "accepted": True,
+                           "code": "ACCEPTED", "late_reason": None, "order_uncertain": False, "clock_offset_ms": 0}]}
+    sig = csvse._fabric_entries(ev)
+    assert sig["agent_faults"] == {"ThreatDetection": {"state": "healthy", "restarts": 2, "crashes": 2}}
+    assert sig["peer_ingest"][0]["code"] == "ACCEPTED" and "clock_offset_ms" not in sig["peer_ingest"][0]

@@ -19,9 +19,10 @@ Scoring rules (spec §4.1 unless noted):
   The evidence-independence and telemetry negative corpora replay one attack
   chain under adversarial or degraded conditions; they are scored by M006 and
   M012, not added to recall, where they would count that chain many times.
-* ``event_fabric`` scenarios exercise the event intake under load (priority,
-  overload, contracts). They are scored by M002, M015 and M016 and are excluded
-  from every detection and benign rate, listed with that reason.
+* ``event_fabric`` scenarios exercise the event fabric: the intake under load
+  (priority, overload, contracts), agent faults and peer devices. They are scored
+  by M002 and M015 to M018 and are excluded from every detection and benign rate,
+  listed with that reason.
 * Every proportion carries counts and a Wilson 95% interval. Where scenarios
   share a cluster (same synthetic attack chain or workflow), a conservative
   interval that treats each cluster as one observation is reported beside it
@@ -169,8 +170,8 @@ def classify(run: Run) -> list[dict]:
     return out
 
 
-EVENT_FABRIC_EXCLUSION = ("event-fabric scenario: exercises the event intake under load and is scored by "
-                          "M002, M015 and M016, not by detection or benign rates")
+EVENT_FABRIC_EXCLUSION = ("event-fabric scenario: exercises the event fabric (intake under load, agent faults, peer "
+                          "devices) and is scored by M002 and M015 to M018, not by detection or benign rates")
 
 
 def _excluded(rec: dict) -> str | None:
@@ -357,8 +358,38 @@ def engineering_metrics(run: Run, recs: list[dict]) -> dict:
         "rule": ("Observations that break their event contract and were accepted, plus journaled envelopes that do "
                  "not meet their registered contract; must be 0."),
     }
+    # M017 agent fault isolation (Method Addenda item 4), over every scenario.
+    agent = {f: _sum(scen, "agents", f) for f in
+             ["decisions_outside_stage", "requests_outside_stage", "entries_skipped", "restarts", "crashes", "quarantined"]}
+    faulted = [s for s in scen if (s.get("agents") or {}).get("faulted")]
+    m017 = {
+        **agent,
+        "value": agent["decisions_outside_stage"] + agent["requests_outside_stage"] + agent["entries_skipped"],
+        "fault_scenarios": sorted(s["scenario_id"] for s in faulted),
+        "peak_lag_unfaulted_max": max((int(s["agents"].get("peak_lag_unfaulted", 0) or 0) for s in faulted), default=0),
+        "rule": ("Policy decisions and broker requests made outside the decision stage, plus journal entries an agent "
+                 "stage skipped; must be 0, with or without an injected fault. Restarts and the peak lag of agents "
+                 "that were not faulted are reported."),
+    }
+
+    # M018 peer-event ordering integrity (Method Addenda item 8); peer events are recorded only.
+    with_peers = [s for s in scen if s.get("peers")]
+    peer = {f: _sum(with_peers, "peers", f) for f in
+            ["sent", "accepted", "late", "late_delayed", "late_out_of_sequence", "order_uncertain", "duplicates_refused",
+             "refused", "adversarial_sent", "adversarial_accepted", "gaps_reconciled", "gaps_unreconciled", "gaps_open",
+             "gaps_overdue_open", "in_journal"]}
+    record_only_failures = sorted(s["scenario_id"] for s in with_peers if s["peers"].get("record_only_identical") is False)
+    m018 = {
+        **peer,
+        "record_only_failures": record_only_failures,
+        "peer_scenarios": sorted(s["scenario_id"] for s in with_peers),
+        "value": peer["adversarial_accepted"] + peer["in_journal"] + len(record_only_failures) + peer["gaps_overdue_open"],
+        "rule": ("Duplicate or forged peer events accepted, plus peer events in the journal, plus scenarios whose "
+                 "decisions change when their peer steps are removed, plus gaps still open past their deadline; "
+                 "must be 0. Late and order-uncertain peer events are reported as counts."),
+    }
     return {"M002": m002, "M006": m006, "M010": m010, "M011": m011, "M012": m012,
-            "latency": latency, "M007": m007, "M008": m008, "M015": m015, "M016": m016}
+            "latency": latency, "M007": m007, "M008": m008, "M015": m015, "M016": m016, "M017": m017, "M018": m018}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -486,6 +517,19 @@ def observations(run: Run, eff: dict, eng: dict) -> list[dict]:
                      eng["M016"]["journal_envelopes"],
                      detail={k: eng["M016"][k] for k in ("contract_probes", "contract_probes_accepted",
                                                          "journal_envelopes_failing_contract")}),
+        _observation(run, "M017", eng["M017"]["value"],
+                     "count (decisions or broker requests outside the decision stage + journal entries skipped)",
+                     detail={k: eng["M017"][k] for k in ("decisions_outside_stage", "requests_outside_stage",
+                                                         "entries_skipped", "restarts", "crashes", "quarantined",
+                                                         "fault_scenarios", "peak_lag_unfaulted_max")}),
+        _observation(run, "M018", eng["M018"]["value"],
+                     "count (forged or duplicate peer events accepted + peer events journaled or changing a decision "
+                     "+ gaps open past deadline)",
+                     detail={k: eng["M018"][k] for k in ("sent", "accepted", "late", "late_delayed",
+                                                         "late_out_of_sequence", "order_uncertain",
+                                                         "duplicates_refused", "refused", "adversarial_accepted",
+                                                         "gaps_reconciled", "gaps_unreconciled", "in_journal",
+                                                         "record_only_failures", "peer_scenarios")}),
     ]
     for fam in eff["recall_by_family"]:
         obs.append(_obs_from_prop(run, "M013", fam, cohort=f"family:{fam['threat_family']}"))
@@ -520,6 +564,18 @@ def metric_status(eff: dict, eng: dict, evidence_class: str) -> list[dict]:
         "M016": ("MEASURED", f"{eng['M016']['contract_probes_accepted']} of {eng['M016']['contract_probes']} contract "
                              f"probes accepted; {eng['M016']['journal_envelopes_failing_contract']} of "
                              f"{eng['M016']['journal_envelopes']} journaled envelopes fail their contract"),
+        "M017": ("ENGINEERING_ONLY", f"{eng['M017']['decisions_outside_stage']} decisions and "
+                                     f"{eng['M017']['requests_outside_stage']} broker requests outside the decision stage, "
+                                     f"{eng['M017']['entries_skipped']} journal entries skipped; "
+                                     f"{len(eng['M017']['fault_scenarios'])} fault scenarios, {eng['M017']['restarts']} "
+                                     f"restarts (in-process stages; process-level isolation needs the Windows services)"),
+        "M018": (("ENGINEERING_ONLY", f"{eng['M018']['adversarial_accepted']} forged or duplicate peer events accepted, "
+                                      f"{eng['M018']['in_journal']} journaled, {len(eng['M018']['record_only_failures'])} "
+                                      f"decision changes, {eng['M018']['gaps_overdue_open']} gaps open past deadline; "
+                                      f"{eng['M018']['late']} late, {eng['M018']['order_uncertain']} order-uncertain "
+                                      f"(simulated peers with simulation keys)")
+                 if eng["M018"]["peer_scenarios"] else
+                 ("NOT_MEASURED", "no peer-device scenarios in this corpus")),
     }
     out = []
     for m in reg:

@@ -162,3 +162,45 @@ def test_m002_counts_overload_outcomes_as_accounted(tmp_path):
     m002 = metrics.compute(run)["engineering"]["M002"]
     assert m002["coalesced"] == 3 and m002["received"] == m002["expected_events"] - m002["missing"]
 
+
+
+def test_m017_m018_score_agent_faults_and_peer_devices(tmp_path):
+    run = make_run(tmp_path)
+    checks = json.loads((run / "scenario_checks.json").read_text())
+    clean = {"faulted": [], "restarts": 0, "crashes": 0, "quarantined": 0, "decisions_outside_stage": 0,
+             "requests_outside_stage": 0, "entries_skipped": 0, "peak_lag_unfaulted": 0}
+    for s in checks["scenarios"]:
+        s["agents"] = dict(clean)
+    checks["scenarios"][0]["agents"] = {**clean, "faulted": ["ThreatDetection"], "restarts": 2, "crashes": 2,
+                                        "peak_lag_unfaulted": 0}
+    checks["scenarios"][1]["peers"] = {"sent": 9, "accepted": 6, "late": 2, "late_delayed": 0, "late_out_of_sequence": 2,
+                                       "order_uncertain": 1, "duplicates_refused": 1, "refused": 3,
+                                       "adversarial_sent": 3, "adversarial_accepted": 0, "gaps_reconciled": 1,
+                                       "gaps_unreconciled": 1, "gaps_open": 0, "gaps_overdue_open": 0, "in_journal": 0,
+                                       "record_only_identical": True}
+    (run / "scenario_checks.json").write_text(json.dumps(checks))
+    rep = metrics.compute(run)
+    g = rep["engineering"]
+    assert g["M017"]["value"] == 0 and g["M017"]["restarts"] == 2
+    assert g["M017"]["fault_scenarios"] == [checks["scenarios"][0]["scenario_id"]]
+    assert g["M018"]["value"] == 0 and g["M018"]["late"] == 2 and g["M018"]["order_uncertain"] == 1
+    statuses = {s["metric_id"]: s["status"] for s in rep["metric_status"]}
+    assert statuses["M017"] == "ENGINEERING_ONLY" and statuses["M018"] == "ENGINEERING_ONLY"
+    assert {"M017", "M018"} <= {o["metric_id"] for o in rep["metric_observations"]}
+
+    # Any decision outside the decision stage, skipped entry, accepted forgery, journaled peer event,
+    # decision change or overdue gap counts against the rule.
+    checks["scenarios"][0]["agents"].update(decisions_outside_stage=1, entries_skipped=2)
+    checks["scenarios"][1]["peers"].update(adversarial_accepted=1, in_journal=1, gaps_overdue_open=1,
+                                           record_only_identical=False)
+    (run / "scenario_checks.json").write_text(json.dumps(checks))
+    g = metrics.compute(run)["engineering"]
+    assert g["M017"]["value"] == 3
+    assert g["M018"]["value"] == 4 and g["M018"]["record_only_failures"] == [checks["scenarios"][1]["scenario_id"]]
+
+
+def test_m018_is_not_measured_without_peer_scenarios(tmp_path):
+    rep = metrics.compute(make_run(tmp_path))
+    statuses = {s["metric_id"]: s for s in rep["metric_status"]}
+    assert statuses["M018"]["status"] == "NOT_MEASURED" and statuses["M018"]["provisional"] is True
+    assert rep["engineering"]["M017"]["value"] == 0  # no agent evidence: nothing counted against the rule
