@@ -44,6 +44,8 @@ def test_no_agent_stage_uses_the_peer_intake():
     agents = REPO_ROOT / "src" / "Hannibal.Core" / "Agents"
     for path in agents.glob("*.cs"):
         text = path.read_text(encoding="utf-8")
+        if path.name == "StatusSnapshot.cs":  # the read-only status picture may show the intake's provisional flag
+            text = text.replace("PeerIntake.ValuesProvisional", "")
         assert "PeerIntake" not in text, f"{path.name} uses the peer intake"
         assert "PeerEventTime" not in text and "ListPeerEvents" not in text, f"{path.name} reads peer events"
 

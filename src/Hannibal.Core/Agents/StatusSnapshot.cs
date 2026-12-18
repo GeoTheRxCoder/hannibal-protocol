@@ -8,7 +8,14 @@ using Hannibal.Core.Storage;
 
 namespace Hannibal.Core.Agents;
 
-public sealed record AgentView(string Name, string Health, string Detail, long LastEventSeq);
+/// <summary>
+/// One agent's heartbeat. <c>State</c>, <c>Lag</c> and <c>Restarts</c> come from the agent supervisor (slice B2):
+/// the stage's state (healthy, slow, backlogged, stalled, crashed or quarantined), the journal entries it has not yet
+/// processed (for the decision stage, its queued incidents), and its restarts. They are null for Sentry and for
+/// heartbeats written before B2.
+/// </summary>
+public sealed record AgentView(string Name, string Health, string Detail, long LastEventSeq,
+    string? State = null, long? Lag = null, int? Restarts = null, string? Stage = null);
 public sealed record ClaimView(string Text, bool IsHypothesis, List<string> RootEventIds, List<string> References);
 public sealed record ActionView(string Type, string Target, string State, long? ExpiresMs, string? RollbackToken, bool Simulated);
 public sealed record IncidentView(string IncidentId, string Label, string Status, double Severity, double Confidence,
@@ -31,6 +38,17 @@ public sealed record IntakeView(string State, string? Reason, long? DegradedSinc
     long Recoveries, string? LastRecovery, List<string> UnverifiedSpools, long TrustBoundaryRecords, long TrustBoundaryRefusals,
     long RoutineLostToStoreFailure, bool UnderLoad, bool ThresholdsProvisional, List<IntakeClassView> Classes);
 
+/// <summary>One peer device as recorded by the peer intake (slice B2). Clock offset is this clock minus the peer's.</summary>
+public sealed record PeerDeviceView(string DeviceId, long Accepted, long Late, long OrderUncertain, long HighestSequence,
+    long? ClockOffsetMs, long? UncertaintyMs, long DuplicatesRefused, long Refused, long GapsOpen, long GapsReconciled,
+    long GapsUnreconciled);
+
+/// <summary>
+/// Peer devices (Method Addenda item 8). Their events are recorded only: never journaled and no input to any
+/// detection, ladder rung or action (owner decision v4-2). Null when no peer is registered.
+/// </summary>
+public sealed record PeersView(bool RecordOnly, bool ValuesProvisional, string Note, List<PeerDeviceView> Devices);
+
 /// <summary>
 /// Read-only picture PUSHED to the desktop app as a file. The UI holds no
 /// command channel to the Core service or the broker in the beta.
@@ -40,7 +58,8 @@ public sealed record StatusSnapshot(
     int DevicesInScope, int OpenInvestigations, int AgentsHealthy, int AgentsTotal,
     List<AgentView> Agents, List<IncidentView> Incidents, List<AxisView> Axes, List<GateView> TrustGates,
     List<RelayView> Relay, List<BundleView> Bundles, int DecoysDeployed, int DecoysTripped,
-    string AuditHead, long AuditEntries, bool AuditIntact, List<string> Notices, IntakeView? Intake = null)
+    string AuditHead, long AuditEntries, bool AuditIntact, List<string> Notices, IntakeView? Intake = null,
+    PeersView? Peers = null)
 {
     public static readonly JsonSerializerOptions Json = new()
     {
@@ -63,11 +82,25 @@ public sealed record StatusSnapshot(
         var agents = store.ListHeartbeats().Select(r =>
         {
             string detail = "";
-            try { detail = JsonDocument.Parse((string)r[4]!).RootElement.GetProperty("detail").GetString() ?? ""; }
-            catch (Exception e) when (e is JsonException or KeyNotFoundException) { }
+            string? state = null, stage = null;
+            long? lag = null;
+            int? restarts = null;
+            try
+            {
+                var root = JsonDocument.Parse((string)r[4]!).RootElement;
+                detail = root.GetProperty("detail").GetString() ?? "";
+                if (root.TryGetProperty("stage", out var sg) && sg.ValueKind == JsonValueKind.String)
+                {
+                    stage = sg.GetString();
+                    if (root.TryGetProperty("state", out var se) && se.ValueKind == JsonValueKind.String) state = se.GetString();
+                    if (root.TryGetProperty("lag", out var lg) && lg.TryGetInt64(out var l)) lag = l;
+                    if (root.TryGetProperty("restarts", out var rs) && rs.TryGetInt32(out var n)) restarts = n;
+                }
+            }
+            catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException) { }
             // An agent that has not reported within two minutes is shown offline, whatever it last said.
             string health = nowMs - (long)r[1]! > 120_000 ? "offline" : (string)r[3]!;
-            return new AgentView((string)r[0]!, health, detail, (long)r[2]!);
+            return new AgentView((string)r[0]!, health, detail, (long)r[2]!, state, lag, restarts, stage);
         }).ToList();
 
         var incidents = new List<IncidentView>();
@@ -138,7 +171,19 @@ public sealed record StatusSnapshot(
             incidents.Count(i => i.Status is "open" or "investigating" or "contained"),
             agents.Count(a => a.Health == "healthy"), 7, agents, incidents, axes, gates, relay, bundles,
             canaries.Count(c => c.Status is "deployed" or "tripped"), canaries.Count(c => c.Status == "tripped"),
-            store.Audit.Head(), store.Audit.Count(), broken is null, notices, intake);
+            store.Audit.Head(), store.Audit.Count(), broken is null, notices, intake, BuildPeers(store));
+    }
+
+    private static PeersView? BuildPeers(HannibalStore store)
+    {
+        List<object?[]> rows;
+        try { rows = store.PeerSummaries().ToList(); }
+        catch (SqliteException) { return null; }
+        if (rows.Count == 0) return null;
+        return new PeersView(true, PeerIntake.ValuesProvisional,
+            "Peer events are recorded only: never journaled, and no input to any detection, ladder rung or action.",
+            rows.Select(r => new PeerDeviceView((string)r[0]!, (long)r[1]!, (long)r[2]!, (long)r[3]!, (long)r[4]!,
+                (long?)r[5], (long?)r[6], (long)r[7]!, (long)r[8]!, (long)r[9]!, (long)r[10]!, (long)r[11]!)).ToList());
     }
 
     private static IntakeView BuildIntake(CoreRuntime rt, HannibalStore store, long nowMs)

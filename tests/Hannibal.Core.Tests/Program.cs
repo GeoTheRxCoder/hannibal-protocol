@@ -772,6 +772,18 @@ Section("Agent supervisor (Method Addenda item 4)");
         Expect(sentry, "Sentry (the trusted ingestor) is not a schedulable stage and cannot be faulted");
     }
     {
+        var faults = new AgentFaultPlan();
+        using var r = new Rig(faults: faults);
+        faults.Crash(AgentStage.ThreatDetection, 1);
+        TripDecoy(r); r.Runtime.Pump(); r.Runtime.Tick();
+        var snap = StatusSnapshot.Build(r.Runtime, r.Clock.Now);
+        var td = snap.Agents.Single(a => a.Name == "ThreatDetection");
+        var recon = snap.Agents.Single(a => a.Name == "Reconnaissance");
+        Expect(td.State == "crashed" && td.Lag > 0 && td.Health == "degraded" && recon.State == "healthy" && recon.Lag == 0
+               && snap.Agents.Single(a => a.Name == "Sentry").State is null && snap.Peers is null,
+            "The status snapshot shows each stage's state and lag; Sentry has none, and there is no peer view without peers");
+    }
+    {
         using var r = new Rig();
         TripDecoy(r); r.Runtime.Pump();
         long head = r.Store.JournalHead();
@@ -842,6 +854,11 @@ Section("Peer devices, record only (Method Addenda item 8)");
         Expect(r.Store.JournalHead() == head && r.Runtime.Pump() == 0 && r.Store.Count("incidents") == incidents
                && r.Store.Count("policy_decisions") == decisions && r.Store.Count("security_events") == head,
             "Record only: peer events, including a rename of a decoy path, add no journal entry, incident or decision");
+        var peerView = StatusSnapshot.Build(r.Runtime, r.Clock.Now).Peers;
+        Expect(peerView is { RecordOnly: true, ValuesProvisional: true } && peerView.Devices.Count == 3
+               && peerView.Devices.Single(d => d.DeviceId == "peer-b").ClockOffsetMs == -90_000
+               && peerView.Devices.Single(d => d.DeviceId == "peer-a").DuplicatesRefused == 1,
+            "The status snapshot shows each peer's clock offset and refusals, marked record only and provisional");
     }
     {
         using var r = new Rig();

@@ -170,14 +170,18 @@ views.overview = async () => {
         h("td", { class: "num" }, String(d.criteria_counts.EVIDENCE_CLASS_INSUFFICIENT)))), { num: ["Criteria met", "Needs native Windows evidence"] })));
 
   out.push(intakeCard(g, snap));
+  out.push(await fabricCard(g));
 
   if (snap) {
     const inc = (snap.incidents || [])[0];
     out.push(h("div", { class: "grid2" },
       card(`Agents · ${snap.agentsHealthy}/${snap.agentsTotal} healthy`,
         h("p", { class: "quiet" }, `Showcase scenario snapshot · ${snap.environment} · ${snap.scope}`),
-        table(["Agent", "Health", "Detail"], snap.agents.map((a) =>
-          h("tr", {}, h("td", {}, a.name), h("td", {}, chip(a.health)), h("td", { class: "quiet" }, a.detail))))),
+        table(["Agent", "Health", "Lag", "Restarts", "Detail"], snap.agents.map((a) =>
+          h("tr", {}, h("td", {}, a.name), h("td", {}, chip(a.health)),
+            h("td", { class: "num" }, a.lag == null ? "–" : String(a.lag)),
+            h("td", { class: "num" }, a.restarts == null ? "–" : String(a.restarts)),
+            h("td", { class: "quiet" }, a.detail))), { num: ["Lag", "Restarts"] })),
       inc ? card(`Incident ${inc.label}`,
         h("p", {}, inc.sentence),
         h("dl", { class: "kv" },
@@ -225,6 +229,53 @@ function intakeCard(g, snap) {
       h("tr", {}, h("td", {}, a), h("td", { class: "num" }, b), h("td", { class: "quiet" }, c))), { num: ["Count"] }),
     state ? h("p", { class: "label" }, `Showcase snapshot: critical-event persistence ${state.state}`
       + (state.thresholdsProvisional ? " · admission values provisional" : "")) : null);
+}
+
+// Agent execution model (Method Addenda item 4) and peer devices (item 8). Read-only: run-wide counts from
+// the evaluation report (M017, M018) and, per peer device, from the sealed evidence of each peer scenario.
+async function fabricCard(g) {
+  const m17 = g.M017, m18 = g.M018;
+  if (!m17 || !m18) return card("Agent faults and peer devices", empty("This run was made before agent faults and peer devices were measured (slice B2)."));
+  const zero = (n) => chip(n === 0 ? "MET" : "NOT_MET", n === 0 ? "0" : String(n));
+  const count = (n) => h("span", { class: "mono" }, String(n));
+  const faults = m17.fault_scenarios || [];
+  const rows = [
+    ["Decisions or broker requests outside the decision stage", zero(m17.decisions_outside_stage + m17.requests_outside_stage),
+      "only ThreatAnalysis, Overwatch and CounterOffensive, in the decision stage, may decide or ask the broker; must be 0"],
+    ["Journal entries skipped by an agent stage", zero(m17.entries_skipped), "each stage commits every entry once, in order; must be 0"],
+    ["Agent restarts", count(m17.restarts), faults.length ? `fault scenarios: ${faults.join(", ")}` : "no fault was injected in this run"],
+    ["Peak lag of agents not faulted", count(m17.peak_lag_unfaulted_max), "journal entries behind, in fault scenarios"],
+  ];
+  const peerScen = m18.peer_scenarios || [];
+  if (peerScen.length) rows.push(
+    ["Forged or duplicate peer events accepted", zero(m18.adversarial_accepted), `${m18.refused} refused, each a P0 trust-boundary record; must be 0`],
+    ["Peer events in the journal", zero(m18.in_journal), "peer events are recorded only; must be 0"],
+    ["Decisions changed by peer events", zero((m18.record_only_failures || []).length), "each peer scenario is run again without its peer steps; must be 0"],
+    ["Gaps open past their deadline", zero(m18.gaps_overdue_open), `${m18.gaps_reconciled} reconciled, ${m18.gaps_unreconciled} unreconciled`],
+    ["Late peer events", count(m18.late), `${m18.late_out_of_sequence} out of sequence, ${m18.late_delayed} delayed; kept, history not rewritten`],
+    ["Order-uncertain peer events", count(m18.order_uncertain), "cause on another device, within the combined clock uncertainty"]);
+  const devices = [];
+  for (const sid of peerScen) {
+    let ev = null;
+    try { ev = await api(`runs/${encodeURIComponent(app.runId)}/scenarios/${encodeURIComponent(sid)}`); } catch (err) { /* not available */ }
+    for (const [id, d] of Object.entries(ev?.peers?.per_device || {})) devices.push([sid, id, d]);
+  }
+  const secs = (ms) => (ms / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 });
+  return card("Agent faults and peer devices",
+    h("p", { class: "quiet" }, "Agent fault isolation (M017) and peer-event ordering integrity (M018) over every scenario of this run. "
+      + "Peer events are recorded only: they feed no detection, ladder rung or action. Restart, gap and clock values are provisional."
+      + (peerScen.length ? "" : " No peer-device scenario in this run (corpus-sim-0.2 has them).")),
+    table(["Measure", "Count", "Rule"], rows.map(([a, b, c]) =>
+      h("tr", {}, h("td", {}, a), h("td", { class: "num" }, b), h("td", { class: "quiet" }, c))), { num: ["Count"] }),
+    devices.length ? table(["Scenario", "Peer", "Clock offset (s)", "Accepted", "Late", "Duplicates refused", "Gaps open", "Reconciled", "Unreconciled"],
+      devices.map(([sid, id, d]) => h("tr", {}, h("td", { class: "mono" }, sid), h("td", { class: "mono" }, id),
+        h("td", { class: "num" }, d.clock_offset_ms == null ? "–" : `${secs(d.clock_offset_ms)} ± ${secs(d.uncertainty_ms)}`),
+        h("td", { class: "num" }, String(d.accepted)), h("td", { class: "num" }, String(d.late)),
+        h("td", { class: "num" }, String(d.duplicates_refused)),
+        h("td", { class: "num" }, String(d.gaps_open)), h("td", { class: "num" }, String(d.gaps_reconciled)),
+        h("td", { class: "num" }, String(d.gaps_unreconciled)))),
+      { num: ["Clock offset (s)", "Accepted", "Late", "Duplicates refused", "Gaps open", "Reconciled", "Unreconciled"] }) : null,
+    devices.length ? h("p", { class: "label" }, "Clock offset is this device's clock minus the peer's, with its uncertainty.") : null);
 }
 
 views.scenarios = async () => {
