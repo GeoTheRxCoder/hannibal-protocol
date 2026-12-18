@@ -19,6 +19,9 @@ Scoring rules (spec §4.1 unless noted):
   The evidence-independence and telemetry negative corpora replay one attack
   chain under adversarial or degraded conditions; they are scored by M006 and
   M012, not added to recall, where they would count that chain many times.
+* ``event_fabric`` scenarios exercise the event intake under load (priority,
+  overload, contracts). They are scored by M002, M015 and M016 and are excluded
+  from every detection and benign rate, listed with that reason.
 * Every proportion carries counts and a Wilson 95% interval. Where scenarios
   share a cluster (same synthetic attack chain or workflow), a conservative
   interval that treats each cluster as one observation is reported beside it
@@ -166,7 +169,13 @@ def classify(run: Run) -> list[dict]:
     return out
 
 
+EVENT_FABRIC_EXCLUSION = ("event-fabric scenario: exercises the event intake under load and is scored by "
+                          "M002, M015 and M016, not by detection or benign rates")
+
+
 def _excluded(rec: dict) -> str | None:
+    if rec["category"] == "event_fabric":
+        return EVENT_FABRIC_EXCLUSION
     if rec["outcome"] == "inconclusive":
         return rec["inconclusive_reason"] or "inconclusive"
     if rec["ground_truth"] == "unknown":
@@ -216,7 +225,8 @@ def efficacy(recs: list[dict], evidence_class: str) -> dict:
             "excluded": excluded,
             "definition": ("Recall, false-negative, detection-only and prevention rates use valid scenarios of "
                            "category 'malicious'. Benign rates use valid benign scenarios. Excluded scenarios "
-                           "(inconclusive, unknown ground truth, invalid baseline) are listed, never counted."),
+                           "(inconclusive, unknown ground truth, invalid baseline, event-fabric) are listed, never "
+                           "counted."),
         },
         "counts": {"tp": len(tp), "fn": len(fn), "fp": len(fp),
                    "benign_correct": len(ben) - len(fp),
@@ -249,11 +259,12 @@ def engineering_metrics(run: Run, recs: list[dict]) -> dict:
 
     # M002 event completeness: the ledger accounts for every expected harness event.
     completeness = {f: _sum(scen, "completeness", f) for f in
-                    ["expected_events", "emitted", "accepted", "rejected_explicit", "dropped_by_sensor",
-                     "reported_lost", "reported_rejected", "unexplained_gaps", "adversarial_injected",
-                     "adversarial_accepted"]}
+                    ["expected_events", "emitted", "accepted", "rejected_explicit", "coalesced", "sampled_out",
+                     "rejected_overload", "dropped_by_sensor", "reported_lost", "reported_rejected",
+                     "unexplained_gaps", "adversarial_injected", "adversarial_accepted"]}
     legit_expected = completeness["expected_events"]
-    received = completeness["accepted"] + completeness["rejected_explicit"]
+    received = (completeness["accepted"] + completeness["rejected_explicit"] + completeness["coalesced"]
+                + completeness["sampled_out"] + completeness["rejected_overload"])
     m002 = {
         **completeness,
         "received": received,
@@ -263,7 +274,8 @@ def engineering_metrics(run: Run, recs: list[dict]) -> dict:
             {"scenario_id": s["scenario_id"], **{k: s["completeness"][k] for k in
                                                  ("expected_events", "dropped_by_sensor", "reported_lost", "unexplained_gaps")}}
             for s in scen if s.get("completeness", {}).get("dropped_by_sensor") or s.get("completeness", {}).get("unexplained_gaps")],
-        "rule": "Every expected event is accepted, explicitly rejected or reported lost by the sensor; unexplained_gaps must be 0.",
+        "rule": ("Every expected event is accepted, explicitly rejected, merged or sampled out under the counted "
+                 "overload rules, refused for overload, or reported lost by the sensor; unexplained_gaps must be 0."),
     }
 
     # M006 evidence-independence negative corpus.
@@ -294,11 +306,13 @@ def engineering_metrics(run: Run, recs: list[dict]) -> dict:
     m012["rule"] = "Every missing or lossy telemetry case shows degraded or offline health; a clean state is a failure."
 
     # Engineering latency (M001 analogue): wall-clock first-detection time per detected scenario.
-    lat = [r["latency_ms"] for r in recs if r["latency_ms"] is not None]
+    # Event-fabric scenarios time a deliberate flood, so they are left out and counted separately.
+    lat = [r["latency_ms"] for r in recs if r["latency_ms"] is not None and r["category"] != "event_fabric"]
     within = sum(1 for v in lat if v <= LATENCY_TARGET_MS)
     latency = {
         "eligible": len(lat),
-        "excluded_no_detection": sum(1 for r in recs if r["latency_ms"] is None),
+        "excluded_no_detection": sum(1 for r in recs if r["latency_ms"] is None and r["category"] != "event_fabric"),
+        "excluded_event_fabric": sum(1 for r in recs if r["category"] == "event_fabric"),
         "lost_events_reported_separately": completeness["dropped_by_sensor"],
         "p50_ms": nearest_rank(lat, 50), "p95_ms": nearest_rank(lat, 95), "max_ms": max(lat) if lat else None,
         "within_5s": proportion(within, len(lat)),
@@ -319,8 +333,32 @@ def engineering_metrics(run: Run, recs: list[dict]) -> dict:
     m008 = {"restore_scenarios": len(restore),
             "unexplained_losses": len(failed("restore")),
             "scenarios": [s["scenario_id"] for s in restore]}
+    # M015 event priority integrity under overload (Method Addenda item 3), over every scenario.
+    intake = {f: _sum(scen, "intake", f) for f in
+              ["p0_sent", "p0_recorded", "p0_dropped", "p0_merged_records", "alert_silently_discarded",
+               "over_budget", "rejected_overload", "coalesced", "sampled_out"]}
+    m015 = {
+        **intake,
+        "value": intake["p0_dropped"] + intake["alert_silently_discarded"],
+        "scenarios_under_load": sorted(s["scenario_id"] for s in scen
+                                       if any((s.get("intake") or {}).get(k) for k in
+                                              ("coalesced", "sampled_out", "over_budget", "rejected_overload",
+                                               "p0_merged_records"))),
+        "rule": ("P0 records dropped plus alert-class (P1, P2) events merged, sampled or refused without being "
+                 "counted; must be 0. Routine (P3) merging and sampling is permitted and reported."),
+    }
+
+    # M016 event contract conformance (Method Addenda item 7).
+    contract = {f: _sum(scen, "intake", f) for f in
+                ["contract_probes", "contract_probes_accepted", "journal_envelopes", "journal_envelopes_failing_contract"]}
+    m016 = {
+        **contract,
+        "value": contract["contract_probes_accepted"] + contract["journal_envelopes_failing_contract"],
+        "rule": ("Observations that break their event contract and were accepted, plus journaled envelopes that do "
+                 "not meet their registered contract; must be 0."),
+    }
     return {"M002": m002, "M006": m006, "M010": m010, "M011": m011, "M012": m012,
-            "latency": latency, "M007": m007, "M008": m008}
+            "latency": latency, "M007": m007, "M008": m008, "M015": m015, "M016": m016}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -439,6 +477,15 @@ def observations(run: Run, eff: dict, eng: dict) -> list[dict]:
         _obs_from_prop(run, "M011", eng["M011"]),
         _obs_from_prop(run, "M012", eng["M012"]),
         _obs_from_prop(run, "M014", eff["benign_correctness"]),
+        _observation(run, "M015", eng["M015"]["value"], "count (P0 dropped + alert-class silently discarded)",
+                     detail={k: eng["M015"][k] for k in ("p0_sent", "p0_recorded", "p0_dropped", "p0_merged_records",
+                                                         "alert_silently_discarded", "over_budget", "rejected_overload",
+                                                         "coalesced", "sampled_out")}),
+        _observation(run, "M016", eng["M016"]["value"], "count (contract-breaking events accepted)",
+                     eng["M016"]["journal_envelopes"] - eng["M016"]["journal_envelopes_failing_contract"],
+                     eng["M016"]["journal_envelopes"],
+                     detail={k: eng["M016"][k] for k in ("contract_probes", "contract_probes_accepted",
+                                                         "journal_envelopes_failing_contract")}),
     ]
     for fam in eff["recall_by_family"]:
         obs.append(_obs_from_prop(run, "M013", fam, cohort=f"family:{fam['threat_family']}"))
@@ -466,6 +513,13 @@ def metric_status(eff: dict, eng: dict, evidence_class: str) -> list[dict]:
         "M012": ("MEASURED", f"{eng['M012']['numerator']}/{eng['M012']['denominator']} telemetry-loss cases show degraded health"),
         "M013": ("MEASURED", f"{len(eff['recall_by_family'])} threat families"),
         "M014": ("MEASURED", f"{eff['benign_correctness']['numerator']}/{eff['benign_correctness']['denominator']} benign scenarios correct"),
+        "M015": ("ENGINEERING_ONLY", f"{eng['M015']['p0_dropped']} P0 dropped, {eng['M015']['alert_silently_discarded']} "
+                                     f"alert-class silently discarded; {eng['M015']['coalesced']} routine merged, "
+                                     f"{eng['M015']['sampled_out']} sampled out, {eng['M015']['rejected_overload']} "
+                                     f"refused for overload (counted)"),
+        "M016": ("MEASURED", f"{eng['M016']['contract_probes_accepted']} of {eng['M016']['contract_probes']} contract "
+                             f"probes accepted; {eng['M016']['journal_envelopes_failing_contract']} of "
+                             f"{eng['M016']['journal_envelopes']} journaled envelopes fail their contract"),
     }
     out = []
     for m in reg:

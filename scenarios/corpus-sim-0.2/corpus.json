@@ -1,0 +1,38 @@
+{
+  "corpus_id": "corpus-sim-0.2",
+  "spec": "SPEC-001 Gathering Results v1.1; SPEC-001 Method Addenda (event priority and overload, event contracts)",
+  "evidence_class": "engineering_simulation",
+  "status": "draft (grows in slice B2; frozen when slice B ends)",
+  "description": "Synthetic scenario corpus run through the real Core runtime, trusted ingestor, Overwatch policy and simulation broker. Engineering evidence only (spec \u00a71.1). Holds the 21 scenarios of the frozen corpus-sim-0.1 unchanged, plus event-fabric scenarios (category event_fabric) that exercise the event intake under load and event contracts. Event-fabric scenarios are excluded from detection and benign rates and listed as exclusions. Default runs and the Lab Console stay on corpus-sim-0.1.",
+  "derived_from": {
+    "corpus_id": "corpus-sim-0.1",
+    "scenarios_copied_unchanged": 21
+  },
+  "scenarios": [
+    "SIM-B001.json",
+    "SIM-B002.json",
+    "SIM-B003.json",
+    "SIM-B004.json",
+    "SIM-B005.json",
+    "SIM-M001.json",
+    "SIM-M002.json",
+    "SIM-M003.json",
+    "SIM-M004.json",
+    "SIM-N001.json",
+    "SIM-N002.json",
+    "SIM-N003.json",
+    "SIM-N004.json",
+    "SIM-N005.json",
+    "SIM-N006.json",
+    "SIM-N007.json",
+    "SIM-N008.json",
+    "SIM-N009.json",
+    "SIM-T001.json",
+    "SIM-T002.json",
+    "SIM-U001.json",
+    "SIM-F001.json",
+    "SIM-F002.json",
+    "SIM-F003.json",
+    "SIM-F004.json"
+  ]
+}

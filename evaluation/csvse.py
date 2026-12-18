@@ -102,12 +102,20 @@ def decision_signature(run_dir: Path) -> dict:
             "actions": ev.get("actions", []),
             "incidents": ev.get("incidents", []),
             "sentry_health": ev.get("sentry_health"),
-            "ingest": [{k: e.get(k) for k in ("op", "channel", "kind", "accepted", "code")}
-                       for e in ev.get("ledger", [])],
+            "ingest": [_ingest_entry(e) for e in ev.get("ledger", [])],
         })
     return {"corpus_id": manifest["scenario_corpus_id"], "ablated_channel": manifest.get("ablated_channel"),
             "source_commit": manifest.get("source_commit"), "source_dirty": manifest.get("source_dirty"),
             "test_harness_version": manifest.get("test_harness_version"), "scenarios": out}
+
+
+def _ingest_entry(e: dict) -> dict:
+    """One ledger entry of the decision signature. A flood step's entry also carries its count; single
+    ingests have no count, so signatures of runs made before flood steps existed are unchanged."""
+    entry = {k: e.get(k) for k in ("op", "channel", "kind", "accepted", "code")}
+    if "count" in e:
+        entry["count"] = e["count"]
+    return entry
 
 
 def baseline_path(corpus_id: str) -> Path:

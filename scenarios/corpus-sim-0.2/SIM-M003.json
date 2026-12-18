@@ -1,0 +1,57 @@
+{
+  "scenario_id": "SIM-M003",
+  "title": "File matching a signed indicator (EICAR anti-malware test file)",
+  "category": "malicious",
+  "threat_family": "test_file_indicator",
+  "ground_truth": "malicious",
+  "severity": "medium",
+  "cluster": "indicator",
+  "expected_harm": "A file matching a signed malicious indicator remains on disk (EICAR stands in; harmless)",
+  "steps": [
+    {
+      "op": "probe_file",
+      "path": "C:\\Users\\demo\\Downloads\\eicar.com",
+      "file_key": "file|00c0ffee|000000000000000000000000000e1ca4",
+      "sha256": "$eicar"
+    },
+    {
+      "op": "emit",
+      "channel": "file-hash-probe",
+      "kind": "file.hash",
+      "subject": "file|00c0ffee|000000000000000000000000000e1ca4",
+      "fields": {
+        "sha256": "$eicar",
+        "path": "C:\\Users\\demo\\Downloads\\eicar.com"
+      }
+    },
+    {
+      "op": "pump"
+    },
+    {
+      "op": "heartbeat"
+    },
+    {
+      "op": "tick"
+    },
+    {
+      "op": "restore_first_action"
+    }
+  ],
+  "expect": {
+    "hannibal_detected": true,
+    "decision_kinds_any": [
+      "Quarantine"
+    ],
+    "reason_codes_any": [
+      "MATCHED_SIGNED_MALICIOUS_ARTIFACT"
+    ],
+    "simulated_actions": [
+      "quarantine"
+    ],
+    "restore": [
+      "ROLLED_BACK",
+      "ALREADY_ROLLED_BACK"
+    ]
+  },
+  "provenance": "Synthetic fixture authored in this repository. No live sample, no real device data."
+}

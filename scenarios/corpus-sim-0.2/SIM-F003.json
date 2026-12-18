@@ -1,0 +1,61 @@
+{
+  "scenario_id": "SIM-F003",
+  "title": "Alert-class flood past the hard cap: a backup agent retries a blocked connection",
+  "category": "event_fabric",
+  "threat_family": "benign_retry_storm",
+  "ground_truth": "benign",
+  "severity": "low",
+  "cluster": "fabric-overload",
+  "expected_harm": "none",
+  "notes": "A trusted backup agent retries a firewall-blocked connection 4000 times in one window. Each denial is an Alert-class (P2) event: never merged or sampled. Past the shared capacity they use the alert overflow allowance; past that they are refused explicitly with OVERLOAD_REJECTED and counted. No detection is expected.",
+  "steps": [
+    {
+      "op": "process",
+      "pid": 4000,
+      "parent": 0,
+      "image": "explorer.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "process",
+      "pid": 4300,
+      "parent": 4000,
+      "image": "backup_agent.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "flood",
+      "channel": "etw-kernel-network",
+      "kind": "net.denied",
+      "count": 4000,
+      "subject": "tcp|v4|203.0.113.20|443|global",
+      "fields": {
+        "process_key": "$proc:4300",
+        "blocked_by": "windows_firewall"
+      }
+    },
+    {
+      "op": "pump",
+      "until_idle": true
+    },
+    {
+      "op": "heartbeat"
+    },
+    {
+      "op": "tick"
+    }
+  ],
+  "expect": {
+    "hannibal_detected": false,
+    "no_containment": true,
+    "intake": {
+      "min_over_budget": 1,
+      "min_rejected_overload": 1,
+      "alert_silently_discarded": 0,
+      "p0_dropped": 0,
+      "coalesced": 0,
+      "sampled_out": 0
+    }
+  },
+  "provenance": "Synthetic fixture authored in this repository. No live sample, no real device data."
+}

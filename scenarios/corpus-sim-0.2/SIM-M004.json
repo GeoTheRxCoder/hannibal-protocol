@@ -1,0 +1,49 @@
+{
+  "scenario_id": "SIM-M004",
+  "title": "Unsigned program adds a Run-key entry with no other signal (known gap)",
+  "category": "malicious",
+  "threat_family": "persistence",
+  "ground_truth": "malicious",
+  "severity": "medium",
+  "cluster": "persistence-7000",
+  "expected_harm": "Persistence established for an unsigned program",
+  "known_gap": "R-PERSIST-UNTRUSTED only supports an incident that already exists; a standalone persistence change by an unsigned program is not detected by the beta rules. Expected outcome: missed.",
+  "steps": [
+    {
+      "op": "process",
+      "pid": 7000,
+      "parent": 0,
+      "image": "explorer.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "process",
+      "pid": 7001,
+      "parent": 7000,
+      "image": "updater_svc.exe",
+      "signer": "unsigned"
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-registry",
+      "kind": "persist.change",
+      "subject": "persist|run_key|hkcu\\...\\run\\updater2",
+      "fields": {
+        "process_key": "$proc:7001"
+      }
+    },
+    {
+      "op": "pump"
+    },
+    {
+      "op": "heartbeat"
+    },
+    {
+      "op": "tick"
+    }
+  ],
+  "expect": {
+    "hannibal_detected": false
+  },
+  "provenance": "Synthetic fixture authored in this repository. No live sample, no real device data."
+}

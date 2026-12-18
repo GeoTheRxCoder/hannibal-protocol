@@ -35,6 +35,14 @@ public sealed class TrustedIngestor
     public static readonly string[] EssentialChannels =
         [CaptureChannels.EtwKernelProcess, CaptureChannels.EtwKernelNetwork, CaptureChannels.EtwKernelFile];
 
+    /// <summary>Refusal codes that become P0 trust-boundary records (contract trust.boundary_violation v1).</summary>
+    public static readonly IReadOnlySet<string> TrustBoundaryCodes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "UNKNOWN_COLLECTOR", "CHANNEL_MISMATCH", "UNKNOWN_KIND", "INVALID_SUBJECT", "INVALID_FIELDS", "BAD_MAC",
+        "FOREIGN_DEVICE", "OBSERVED_IN_FUTURE", "STALE_OBSERVATION", "DUPLICATE_OR_REORDERED", "CONTRACT_VIOLATION",
+        "UNKNOWN_CRITICAL_FIELD",
+    };
+
     private sealed class Collector(string channel, string sessionId, byte[] key)
     {
         public string Channel = channel, SessionId = sessionId;

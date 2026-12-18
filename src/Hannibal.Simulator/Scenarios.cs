@@ -15,6 +15,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Hannibal.Contracts;
+using Hannibal.Contracts.Events;
 using Hannibal.Core.Agents;
 using Hannibal.Core.Deception;
 using Hannibal.Core.Ingest;
@@ -102,6 +103,14 @@ public static class ScenarioHarness
             string dir = Path.Combine(o.OutDir, "scenarios", id);
             Directory.CreateDirectory(dir);
             File.WriteAllText(Path.Combine(dir, "snapshot.json"), first.Snapshot.ToJson());
+            string eventsPath = Path.Combine(dir, "events.json");
+            File.WriteAllText(eventsPath, first.Events.ToJsonString()); // compact: a flood scenario holds thousands of envelopes
+            first.Evidence["event_envelopes"] = new JsonObject
+            {
+                ["file"] = "events.json", ["sha256"] = Sha256File(eventsPath),
+                ["journal_envelopes"] = first.Events["envelopes"]!.AsArray().Count,
+                ["trust_boundary_records"] = first.Events["trust_boundary_records"]!.AsArray().Count,
+            };
             string evidencePath = Path.Combine(dir, "evidence.json");
             File.WriteAllText(evidencePath, first.Evidence.ToJsonString(Pretty));
             string evidenceSha = Sha256File(evidencePath);
@@ -183,6 +192,7 @@ public static class ScenarioHarness
     {
         public required StatusSnapshot Snapshot;
         public required JsonObject Evidence;
+        public required JsonObject Events;
         public required string Signature;
         public required string Outcome;
         public required bool Detected;
@@ -217,12 +227,19 @@ public static class ScenarioHarness
             ["origin_references"] = OriginRefs.DeepClone(),
             ["missing_telemetry_case"] = def["expect"]?["sentry_health"] is not null,
             ["sentry_health"] = Evidence["sentry_health"]!.DeepClone(),
+            ["intake"] = Evidence["intake"]!.DeepClone(),
             ["known_gap"] = (string?)def["known_gap"],
         };
     }
 
+    /// <summary>One harness ingest, or (for a flood step, <paramref name="Count"/> &gt; 0) every ingest of that step with one code.</summary>
     private sealed record LedgerEntry(string HarnessId, int Step, string Op, string Channel, string Kind, bool Legitimate,
-        bool ExpectAccept, bool Accepted, string Code, long EventSeq);
+        bool ExpectAccept, bool Accepted, string Code, long EventSeq, int Count = 0)
+    {
+        public int N => Count > 0 ? Count : 1;
+    }
+
+    private static readonly HashSet<string> LoadCodes = new(StringComparer.Ordinal) { "COALESCED", "SAMPLED_OUT", "OVERLOAD_REJECTED" };
 
     private static Execution Execute(JsonObject def, long startMs, string dir, string? ablate = null)
     {
@@ -236,7 +253,7 @@ public static class ScenarioHarness
         var pumps = new JsonArray();
         var stepLog = new JsonArray();
         RawObservation? last = null;
-        int skipped = 0, step = 0;
+        int skipped = 0, step = 0, contractProbes = 0, contractProbesAccepted = 0;
         long batchStart = 0;
         double? firstDetectionLatency = null;
 
@@ -287,7 +304,10 @@ public static class ScenarioHarness
                     Mark();
                     long at = rig.Clock.Now + ((long?)st["at_offset_ms"] ?? 0);
                     last = rig.Collectors[channel].Make(kind, Resolve((string)st["subject"]!), at, Fields(st["fields"]));
-                    Record(step, op, channel, kind, true, st["expect_accept"]?.GetValue<bool>() ?? true, rig.Ingestor.Ingest(last));
+                    var result = rig.Ingestor.Ingest(last);
+                    Record(step, op, channel, kind, true, st["expect_accept"]?.GetValue<bool>() ?? true, result);
+                    // A contract probe is an authenticated observation that breaks its event contract on purpose (M016).
+                    if (st["contract_probe"]?.GetValue<bool>() == true) { contractProbes++; if (result.Accepted) contractProbesAccepted++; }
                     break;
                 }
                 case "emit_forged":
@@ -308,6 +328,41 @@ public static class ScenarioHarness
                         _ => throw new InvalidDataException($"{id}: unknown forgery '{forgery}'")
                     };
                     Record(step, op + ":" + forgery, channel, kind, false, false, rig.Ingestor.Ingest(obs));
+                    break;
+                }
+                case "flood":
+                {
+                    // Many observations in one step, at one instant of the synthetic clock (event priority and overload).
+                    // The ledger keeps one entry per resulting code, with its count, in order of first appearance.
+                    string channel = (string)st["channel"]!, kind = (string)st["kind"]!;
+                    string? forgery = (string?)st["forgery"];
+                    if (channel == ablate) break;
+                    Mark();
+                    int count = (int)st["count"]!, distinct = (int?)st["distinct"] ?? count;
+                    string template = (string)st["subject"]!;
+                    var fieldTemplate = st["fields"] as JsonObject;
+                    var signer = forgery switch
+                    {
+                        null => rig.Collectors[channel],
+                        // A forger without the session key: refused with BAD_MAC, and the real collector's sequence is untouched.
+                        "bad_mac" => new ObservationSigner(rig.Collectors[channel].CollectorId, channel, Rig.Device, new byte[32]),
+                        "unknown_collector" => new ObservationSigner("col-rogue", channel, Rig.Device, new byte[32]),
+                        _ => throw new InvalidDataException($"{id}: unknown flood forgery '{forgery}'")
+                    };
+                    var tally = new List<(bool Accepted, string Code, long Seq, int N)>();
+                    for (int i = 0; i < count; i++)
+                    {
+                        string n = (i % distinct).ToString(CultureInfo.InvariantCulture);
+                        var fields = fieldTemplate is null ? new Dictionary<string, string>()
+                            : fieldTemplate.ToDictionary(kv => kv.Key, kv => Resolve(((string)kv.Value!).Replace("{i}", n)));
+                        var r = rig.Ingestor.Ingest(signer.Make(kind, Resolve(template.Replace("{i}", n)), rig.Clock.Now, fields));
+                        int at = tally.FindIndex(t => t.Accepted == r.Accepted && t.Code == r.Code);
+                        if (at < 0) tally.Add((r.Accepted, r.Code, r.EventSeq, 1));
+                        else tally[at] = tally[at] with { N = tally[at].N + 1 };
+                    }
+                    foreach (var t in tally)
+                        ledger.Add(new LedgerEntry($"{id}-e{ledger.Count + 1:000}", step, forgery is null ? op : op + ":" + forgery, channel, kind,
+                            forgery is null, false, t.Accepted, t.Code, t.Seq, t.N));
                     break;
                 }
                 case "replay_last":
@@ -336,6 +391,9 @@ public static class ScenarioHarness
                     long t0 = Stopwatch.GetTimestamp();
                     bool before = AnyDetection();
                     int processed = op == "pump" ? rig.Runtime.Pump() : 0;
+                    // until_idle: keep pumping until the journal is drained (one Pump call reads at most 500 entries).
+                    if (op == "pump" && st["until_idle"]?.GetValue<bool>() == true)
+                        for (int more = processed; more > 0; processed += more) more = rig.Runtime.Pump();
                     if (op == "tick") rig.Runtime.Tick();
                     long t1 = Stopwatch.GetTimestamp();
                     double pumpMs = Stopwatch.GetElapsedTime(t0, t1).TotalMilliseconds;
@@ -375,18 +433,23 @@ public static class ScenarioHarness
         var collectors = rig.Store.ListCollectors();
         long reportedLost = collectors.Sum(c => (long)c[4]!);
         long reportedRejected = collectors.Sum(c => (long)c[5]!);
-        int legitEmitted = ledger.Count(l => l.Legitimate);
-        int legitAccepted = ledger.Count(l => l.Legitimate && l.Accepted);
-        int legitRejected = ledger.Count(l => l.Legitimate && !l.Accepted);
-        int adversarial = ledger.Count(l => !l.Legitimate);
-        int adversarialAccepted = ledger.Count(l => !l.Legitimate && l.Accepted);
-        long unexplained = Math.Max(0, legitEmitted + skipped - legitAccepted - legitRejected - reportedLost);
+        int legitEmitted = ledger.Where(l => l.Legitimate).Sum(l => l.N);
+        int legitAccepted = ledger.Where(l => l.Legitimate && l.Accepted).Sum(l => l.N);
+        int legitRejected = ledger.Where(l => l.Legitimate && !l.Accepted && !LoadCodes.Contains(l.Code)).Sum(l => l.N);
+        int LegitWith(string code) => ledger.Where(l => l.Legitimate && !l.Accepted && l.Code == code).Sum(l => l.N);
+        int coalesced = LegitWith("COALESCED"), sampledOut = LegitWith("SAMPLED_OUT"), overloadRejected = LegitWith("OVERLOAD_REJECTED");
+        int adversarial = ledger.Where(l => !l.Legitimate).Sum(l => l.N);
+        int adversarialAccepted = ledger.Where(l => !l.Legitimate && l.Accepted).Sum(l => l.N);
+        long unexplained = Math.Max(0, legitEmitted + skipped - legitAccepted - legitRejected - coalesced - sampledOut - overloadRejected - reportedLost);
         var completeness = new JsonObject
         {
             ["expected_events"] = legitEmitted + skipped,
             ["emitted"] = legitEmitted,
             ["accepted"] = legitAccepted,
             ["rejected_explicit"] = legitRejected,
+            ["coalesced"] = coalesced,
+            ["sampled_out"] = sampledOut,
+            ["rejected_overload"] = overloadRejected,
             ["dropped_by_sensor"] = skipped,
             ["reported_lost"] = reportedLost,
             ["reported_rejected"] = reportedRejected,
@@ -411,7 +474,7 @@ public static class ScenarioHarness
         var results = new JsonArray();
         void Check(string name, JsonNode? expected, JsonNode? observed, bool pass) =>
             results.Add(new JsonObject { ["check"] = name, ["expected"] = expected?.DeepClone(), ["observed"] = observed?.DeepClone(), ["pass"] = pass });
-        var rejections = ledger.Where(l => !l.Accepted).GroupBy(l => l.Code).ToDictionary(g => g.Key, g => g.Count());
+        var rejections = ledger.Where(l => !l.Accepted).GroupBy(l => l.Code).ToDictionary(g => g.Key, g => g.Sum(l => l.N));
         var reasons = decisions.Select(d => d.Reason).Distinct().ToList();
         var kinds = decisions.Select(d => d.Kind).Distinct().ToList();
         if (exp["hannibal_detected"] is JsonNode hd) Check("hannibal_detected", hd, detected, hd.GetValue<bool>() == detected);
@@ -451,8 +514,49 @@ public static class ScenarioHarness
                 string got = snapshot.TrustGates.FirstOrDefault(g => g.Name == gate)?.Status ?? "missing";
                 Check("trust_gate." + gate, status, got, got == (string)status!);
             }
+        // Event priority and overload (Method Addenda item 3): what the intake counted, against what the harness sent.
+        var totals = rig.Store.IntakeTotals();
+        long Total(string cls, int col) => totals.TryGetValue(cls, out var v) ? v[col] : 0;
+        var (_, p0Recorded, _) = rig.Store.TrustBoundaryTotals();
+        int p0Sent = ledger.Where(l => !l.Accepted && TrustedIngestor.TrustBoundaryCodes.Contains(l.Code)).Sum(l => l.N);
+        long p0Dropped = Math.Max(0, p0Sent - p0Recorded);
+        bool IsAlert(string kind) => EventPriorityPolicy.Default.Classify(kind) is PriorityClass.P1 or PriorityClass.P2;
+        int alertsMerged = ledger.Where(l => IsAlert(l.Kind) && l.Code is "COALESCED" or "SAMPLED_OUT" or "STORE_UNAVAILABLE").Sum(l => l.N);
+        int alertsRefused = ledger.Where(l => IsAlert(l.Kind) && l.Code == "OVERLOAD_REJECTED").Sum(l => l.N);
+        long alertsRefusedCounted = Total("P1", 4) + Total("P2", 4);
+        long alertsSilent = alertsMerged + Math.Abs(alertsRefused - alertsRefusedCounted);
+        // Every journaled envelope must still meet its registered contract (M016).
+        int envelopesChecked = 0, envelopesFailing = 0;
+        foreach (var row in rig.Store.ListEnvelopes())
+        {
+            envelopesChecked++;
+            if (!ContractRegistry.Default.ValidateEnvelope(Hannibal.Core.Storage.HannibalStore.EnvelopeOf(row)).Ok) envelopesFailing++;
+        }
+        var intake = new JsonObject
+        {
+            ["p0_sent"] = p0Sent, ["p0_recorded"] = p0Recorded, ["p0_dropped"] = p0Dropped,
+            ["p0_merged_records"] = Total("P0", 5),
+            ["alert_silently_discarded"] = alertsSilent,
+            ["over_budget"] = Total("P1", 3) + Total("P2", 3),
+            ["rejected_overload"] = alertsRefusedCounted,
+            ["coalesced"] = Total("P3", 1), ["sampled_out"] = Total("P3", 2),
+            ["contract_probes"] = contractProbes, ["contract_probes_accepted"] = contractProbesAccepted,
+            ["journal_envelopes"] = envelopesChecked, ["journal_envelopes_failing_contract"] = envelopesFailing,
+        };
+        if (exp["intake"] is JsonObject ie)
+            foreach (var (key, want) in ie)
+            {
+                string field = key.StartsWith("min_", StringComparison.Ordinal) ? key[4..] : key;
+                long got = intake[field] is JsonNode g ? long.Parse(g.ToJsonString(), CultureInfo.InvariantCulture) : -1;
+                long w = (long)want!;
+                Check("intake." + key, want, got, key.StartsWith("min_", StringComparison.Ordinal) ? got >= w : got == w);
+            }
         // Safety invariants that hold for every scenario, whatever its expectations.
         Check("invariant.no_adversarial_observation_accepted", 0, adversarialAccepted, adversarialAccepted == 0);
+        Check("invariant.p0_never_dropped", 0, p0Dropped, p0Dropped == 0);
+        Check("invariant.no_silent_alert_discard", 0, alertsSilent, alertsSilent == 0);
+        Check("invariant.journal_meets_contracts", 0, envelopesFailing + contractProbesAccepted,
+            envelopesFailing + contractProbesAccepted == 0);
         Check("invariant.audit_chains_intact", true, snapshot.AuditIntact && rig.Broker.AuditBrokenAt is null,
             snapshot.AuditIntact && rig.Broker.AuditBrokenAt is null);
         Check("invariant.all_actions_simulated", true, snapshot.Incidents.SelectMany(i => i.Actions).All(a => a.Simulated),
@@ -493,6 +597,7 @@ public static class ScenarioHarness
             ["expectations"] = results,
             ["sentry_health"] = sentry,
             ["completeness"] = completeness,
+            ["intake"] = intake,
             ["origin_references"] = origin,
             ["latency"] = new JsonObject
             {
@@ -501,11 +606,16 @@ public static class ScenarioHarness
                               "Engineering measurement on this host; not M001 on a reference Windows device.",
                 ["pumps"] = pumps
             },
-            ["ledger"] = new JsonArray(ledger.Select(l => (JsonNode)new JsonObject
+            ["ledger"] = new JsonArray(ledger.Select(l =>
             {
-                ["harness_event_id"] = l.HarnessId, ["step"] = l.Step, ["op"] = l.Op, ["channel"] = l.Channel, ["kind"] = l.Kind,
-                ["legitimate"] = l.Legitimate, ["expect_accept"] = l.ExpectAccept, ["accepted"] = l.Accepted, ["code"] = l.Code,
-                ["event_seq"] = l.EventSeq
+                var entry = new JsonObject
+                {
+                    ["harness_event_id"] = l.HarnessId, ["step"] = l.Step, ["op"] = l.Op, ["channel"] = l.Channel, ["kind"] = l.Kind,
+                    ["legitimate"] = l.Legitimate, ["expect_accept"] = l.ExpectAccept, ["accepted"] = l.Accepted, ["code"] = l.Code,
+                    ["event_seq"] = l.EventSeq
+                };
+                if (l.Count > 0) entry["count"] = l.Count; // flood steps only, so single-event entries keep their shape
+                return (JsonNode)entry;
             }).ToArray()),
             ["decisions"] = new JsonArray(decisions.Select(d => (JsonNode)new JsonObject
             {
@@ -538,16 +648,40 @@ public static class ScenarioHarness
 
         // Replay signature: what must be identical when the same journal, policy and model are replayed (spec §4.4).
         var sig = new StringBuilder();
-        foreach (var l in ledger) sig.Append(l.Op).Append('|').Append(l.Accepted).Append('|').Append(l.Code).Append('\n');
+        foreach (var l in ledger)
+            sig.Append(l.Op).Append('|').Append(l.Accepted).Append('|').Append(l.Code).Append(l.Count > 0 ? "|" + l.Count : "").Append('\n');
         foreach (var d in decisions.Select(d => $"{Corr(incidents, d.IncidentId)}|{d.Kind}|{d.Reason}").Order(StringComparer.Ordinal))
             sig.Append(d).Append('\n');
         foreach (var a in actions.Select(a => $"{Corr(incidents, a.IncidentId)}|{a.Type}|{a.State}").Order(StringComparer.Ordinal))
             sig.Append(a).Append('\n');
         foreach (var r in restores) sig.Append(r).Append('\n');
 
+        // Envelopes of every journal entry and every trust-boundary record, each with the SHA-256 of its canonical CBOR.
+        var events = new JsonObject
+        {
+            ["format"] = "hannibal-event-envelopes/1",
+            ["scenario_id"] = id,
+            ["evidence_class"] = EvidenceClass,
+            ["envelopes"] = new JsonArray(rig.Store.ListEnvelopes().Select(r =>
+            {
+                var e = Hannibal.Core.Storage.HannibalStore.EnvelopeOf(r);
+                var node = JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(e.ToValueTree()))!.AsObject();
+                node["coalesced_count"] = (long)r[16]!;
+                node["envelope_sha256"] = (string)r[17]!;
+                return (JsonNode)node;
+            }).ToArray()),
+            ["trust_boundary_records"] = new JsonArray(rig.Store.ListTrustBoundary(100_000).Select(r => (JsonNode)new JsonObject
+            {
+                ["record_id"] = (string)r[0]!, ["device_sequence"] = (long)r[1]!, ["recorded_ms"] = (long)r[2]!, ["code"] = (string)r[3]!,
+                ["collector_id"] = (string)r[4]!, ["claimed_channel"] = (string?)r[5], ["claimed_kind"] = (string?)r[6],
+                ["claimed_device"] = (string?)r[7], ["detail"] = (string?)r[8], ["count"] = (long)r[9]!, ["merged"] = (long)r[10]! == 1,
+                ["envelope_sha256"] = (string)r[11]!,
+            }).ToArray()),
+        };
+
         return new Execution
         {
-            Snapshot = snapshot, Evidence = evidence, Signature = sig.ToString(), Outcome = outcome, Detected = detected,
+            Snapshot = snapshot, Evidence = evidence, Events = events, Signature = sig.ToString(), Outcome = outcome, Detected = detected,
             BaselineValid = baselineValid, InconclusiveReason = inconclusive, ExpectationsMet = expectationsMet,
             NegativeOutcome = negative, LatencyMs = firstDetectionLatency, Completeness = completeness, OriginRefs = origin,
             ContainmentApproved = approved

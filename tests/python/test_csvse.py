@@ -128,3 +128,18 @@ def test_simulator_gets_absolute_paths_from_any_working_folder(tmp_path, monkeyp
     from pathlib import Path
     assert all(Path(a).is_absolute() for a in (calls[0][1], calls[0][2], calls[1][1]))
     assert str(tmp_path) in calls[0][2] and str(tmp_path) in calls[1][1]
+
+
+def test_flood_entries_carry_their_count_and_single_entries_keep_their_shape(tmp_path):
+    run = _run(tmp_path, {"SIM-F001": ("detected_not_prevented", True, "PROTECTED_TARGET", 1.0)},
+               corpus_id="corpus-sim-0.2@sha256:" + "a" * 64)
+    ev_path = run / "scenarios" / "SIM-F001" / "evidence.json"
+    ev = json.loads(ev_path.read_text())
+    ev["ledger"] = [{"op": "process", "channel": "c", "kind": "process.start", "accepted": True, "code": "ACCEPTED"},
+                    {"op": "flood", "channel": "c", "kind": "net.connect", "accepted": False, "code": "COALESCED",
+                     "count": 1504}]
+    ev_path.write_text(json.dumps(ev))
+    ingest = csvse.decision_signature(run)["scenarios"]["SIM-F001"]["ingest"]
+    assert ingest[0] == {"op": "process", "channel": "c", "kind": "process.start", "accepted": True, "code": "ACCEPTED"}
+    assert ingest[1]["count"] == 1504
+

@@ -171,7 +171,7 @@ Learnable change kinds (allowed through governed promotion):
 
 ## Metrics
 
-M001-M009 are copied verbatim from the approved metric catalog. M010-M014 name measurements the spec asks for without assigning an ID; their IDs are provisional until the owner confirms them.
+M001-M009 are copied verbatim from the approved metric catalog. M010-M016 name measurements the spec or the approved Method Addenda ask for without assigning an ID; their IDs are provisional until the owner confirms them.
 
 | ID | Metric | Target or rule | Gate | Data source | Cadence | Owner |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -189,3 +189,5 @@ M001-M009 are copied verbatim from the approved metric catalog. M010-M014 name m
 | M012 *(provisional ID)* | Missing-telemetry visibility | 100% of missing or lossy telemetry cases show degraded status; no false clean state | G1/G6 | Scenario harness + agent heartbeats | Per build | Telemetry lead |
 | M013 *(provisional ID)* | Detection recall by threat family | Report TP/(TP+FN) per family with counts and 95% Wilson interval; no single overall number without the distribution | Report | Labelled scenario corpus | Per run | Detection lead |
 | M014 *(provisional ID)* | Benign corpus correctness | Report benign_correct / valid benign scenarios with 95% Wilson interval, by family | Report | Labelled scenario corpus | Per run | Detection lead |
+| M015 *(provisional ID)* | Event priority integrity under overload | 0 P0 (Critical) records dropped and 0 alert-class (P1 High, P2 Alert) events silently discarded under overload; P3 (Routine) merging and sampling reported with counts | Report | Scenario harness evidence (intake counters, trust-boundary records) | Per build | Core/security lead |
+| M016 *(provisional ID)* | Event contract conformance | 0 events that break their registered event contract are accepted into the journal | Report | Scenario harness evidence (contract probes, journaled envelopes) | Per build | Core/security lead |

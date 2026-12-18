@@ -169,6 +169,8 @@ views.overview = async () => {
         h("td", { class: "num" }, `${d.criteria_counts.MET}/${d.criteria.length}`),
         h("td", { class: "num" }, String(d.criteria_counts.EVIDENCE_CLASS_INSUFFICIENT)))), { num: ["Criteria met", "Needs native Windows evidence"] })));
 
+  out.push(intakeCard(g, snap));
+
   if (snap) {
     const inc = (snap.incidents || [])[0];
     out.push(h("div", { class: "grid2" },
@@ -196,6 +198,34 @@ views.overview = async () => {
   }
   return out;
 };
+
+// Event intake (Method Addenda item 3, priority and overload; item 7, contracts). Read-only: run-wide
+// counts from the evaluation report (M015, M016) and the showcase snapshot's intake state.
+function intakeCard(g, snap) {
+  const m15 = g.M015, m16 = g.M016;
+  if (!m15 || !m16) return card("Event intake", empty("This run was made before event intake was measured (slice B1)."));
+  const zero = (n) => chip(n === 0 ? "MET" : "NOT_MET", n === 0 ? "0" : String(n));
+  const count = (n) => h("span", { class: "mono" }, String(n));
+  const rows = [
+    ["P0 records dropped", zero(m15.p0_dropped), `${m15.p0_recorded} of ${m15.p0_sent} refused observations recorded as P0 trust-boundary records; must drop none`],
+    ["Alert-class events silently discarded", zero(m15.alert_silently_discarded), "P1 and P2 are never merged or sampled out; must be 0"],
+    ["Alert-class kept over budget", count(m15.over_budget), "journaled from the alert overflow allowance"],
+    ["Alert-class refused for overload", count(m15.rejected_overload), "explicit OVERLOAD_REJECTED, counted"],
+    ["Routine merged", count(m15.coalesced), "P3 repeats merged into an earlier event; the count is kept on it"],
+    ["Routine sampled out", count(m15.sampled_out), "P3 past the shared capacity, counted"],
+    ["Contract probes accepted", zero(m16.contract_probes_accepted), `of ${m16.contract_probes} deliberate contract violations; must be 0`],
+    ["Journaled events failing their contract", zero(m16.journal_envelopes_failing_contract), `of ${m16.journal_envelopes} journaled envelopes; must be 0`],
+  ];
+  const state = snap?.intake;
+  return card("Event intake",
+    h("p", { class: "quiet" }, "Priority and overload (M015) and event contracts (M016) over every scenario of this run. "
+      + "Admission values are provisional until the owner sets them (R17)."
+      + ((m15.scenarios_under_load || []).length ? ` Under load: ${m15.scenarios_under_load.join(", ")}.` : " No scenario of this run reached the load threshold.")),
+    table(["Measure", "Count", "Rule"], rows.map(([a, b, c]) =>
+      h("tr", {}, h("td", {}, a), h("td", { class: "num" }, b), h("td", { class: "quiet" }, c))), { num: ["Count"] }),
+    state ? h("p", { class: "label" }, `Showcase snapshot: critical-event persistence ${state.state}`
+      + (state.thresholdsProvisional ? " · admission values provisional" : "")) : null);
+}
 
 views.scenarios = async () => {
   if (!app.corpus) app.corpus = await api("corpus");

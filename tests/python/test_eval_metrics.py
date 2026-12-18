@@ -1,8 +1,9 @@
+import json
 import math
 
 import pytest
 
-from eval_fixture import make_run
+from eval_fixture import SCENARIOS, make_run
 from evaluation import metrics
 from evaluation.stats import garwood, nearest_rank, proportion, wilson
 
@@ -110,3 +111,54 @@ def test_false_alert_episode_dedupe_and_rate():
     assert rate["value"] == 0.4 and rate["upper_bound_95"] > rate["value"]
     assert rate["upper_bound_meets_target"] is False  # 4 episodes in 10 endpoint-weeks: upper bound ~1.02
     assert metrics.false_alert_rate(0, 0)["value"] is None
+
+
+def test_event_fabric_scenarios_are_excluded_and_scored_by_m015_m016(tmp_path):
+    fabric = [("SIM-F001", "event_fabric", "ransomware_precursor", "malicious", "detected_not_prevented", True,
+               "fabric", None, 900.0, {}),
+              ("SIM-F003", "event_fabric", "benign_retry_storm", "benign", "false_positive", True, "fabric", None, 50.0, {})]
+    run = make_run(tmp_path, scenarios=SCENARIOS + fabric)
+    checks = json.loads((run / "scenario_checks.json").read_text())
+    for s in checks["scenarios"]:
+        s["intake"] = {"p0_sent": 3, "p0_recorded": 3, "p0_dropped": 0, "alert_silently_discarded": 0,
+                       "coalesced": 10 if s["scenario_id"] == "SIM-F001" else 0, "sampled_out": 0,
+                       "rejected_overload": 2 if s["scenario_id"] == "SIM-F003" else 0, "over_budget": 0,
+                       "p0_merged_records": 0, "contract_probes": 0, "contract_probes_accepted": 0,
+                       "journal_envelopes": 5, "journal_envelopes_failing_contract": 0}
+    (run / "scenario_checks.json").write_text(json.dumps(checks))
+    rep = metrics.compute(run)
+    e, g = rep["efficacy"], rep["engineering"]
+    excluded = {x["scenario_id"]: x["reason"] for x in e["population"]["excluded"]}
+    assert {"SIM-F001", "SIM-F003"} <= set(excluded) and "event-fabric" in excluded["SIM-F001"]
+    # Detection and benign rates are exactly those of the corpus without the event-fabric scenarios.
+    base = metrics.compute(make_run(tmp_path / "base"))["efficacy"]
+    for k in ("detection_recall", "benign_correctness", "false_positive_rate_benign"):
+        assert (e[k]["numerator"], e[k]["denominator"]) == (base[k]["numerator"], base[k]["denominator"])
+    assert g["latency"]["excluded_event_fabric"] == 2 and 900.0 not in (g["latency"]["p95_ms"], g["latency"]["max_ms"])
+    assert g["M015"]["value"] == 0 and g["M015"]["coalesced"] == 10 and g["M015"]["rejected_overload"] == 2
+    assert g["M015"]["scenarios_under_load"] == ["SIM-F001", "SIM-F003"]
+    assert g["M016"]["value"] == 0 and g["M016"]["journal_envelopes"] == 5 * len(checks["scenarios"])
+    statuses = {s["metric_id"]: s["status"] for s in rep["metric_status"]}
+    assert statuses["M015"] == "ENGINEERING_ONLY" and statuses["M016"] == "MEASURED"
+    assert {"M015", "M016"} <= {o["metric_id"] for o in rep["metric_observations"]}
+
+
+def test_m015_counts_a_dropped_p0_or_silent_alert(tmp_path):
+    run = make_run(tmp_path)
+    checks = json.loads((run / "scenario_checks.json").read_text())
+    checks["scenarios"][0]["intake"] = {"p0_sent": 5, "p0_recorded": 4, "p0_dropped": 1, "alert_silently_discarded": 2}
+    (run / "scenario_checks.json").write_text(json.dumps(checks))
+    g = metrics.compute(run)["engineering"]
+    assert g["M015"]["value"] == 3 and g["M015"]["p0_dropped"] == 1
+
+
+def test_m002_counts_overload_outcomes_as_accounted(tmp_path):
+    run = make_run(tmp_path)
+    checks = json.loads((run / "scenario_checks.json").read_text())
+    c = checks["scenarios"][0]["completeness"]
+    c.update(expected_events=c["expected_events"] + 6, emitted=c["emitted"] + 6, coalesced=3, sampled_out=2,
+             rejected_overload=1)
+    (run / "scenario_checks.json").write_text(json.dumps(checks))
+    m002 = metrics.compute(run)["engineering"]["M002"]
+    assert m002["coalesced"] == 3 and m002["received"] == m002["expected_events"] - m002["missing"]
+

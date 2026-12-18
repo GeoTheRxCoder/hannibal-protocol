@@ -1,0 +1,114 @@
+{
+  "scenario_id": "SIM-F004",
+  "title": "Authenticated collector sends events that break their contracts",
+  "category": "event_fabric",
+  "threat_family": "malformed_producer",
+  "ground_truth": "benign",
+  "severity": "low",
+  "cluster": "fabric-contracts",
+  "expected_harm": "none",
+  "notes": "Each probe is correctly authenticated but breaks its event contract: a producer-set priority, an undeclared field, a missing required field and a value that fails its pattern. Each is refused before the journal and becomes a P0 trust-boundary record. An event with an x- extension field is accepted.",
+  "steps": [
+    {
+      "op": "process",
+      "pid": 4000,
+      "parent": 0,
+      "image": "explorer.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "process",
+      "pid": 4400,
+      "parent": 4000,
+      "image": "notes.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-network",
+      "kind": "net.connect",
+      "subject": "tcp|v4|198.51.100.30|443|global",
+      "fields": {
+        "process_key": "$proc:4400",
+        "priority": "P0"
+      },
+      "expect_accept": false,
+      "contract_probe": true
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-network",
+      "kind": "net.connect",
+      "subject": "tcp|v4|198.51.100.30|443|global",
+      "fields": {
+        "process_key": "$proc:4400",
+        "command_line": "notes.exe --sync"
+      },
+      "expect_accept": false,
+      "contract_probe": true
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-process",
+      "kind": "process.start",
+      "subject": "$proc:4401",
+      "fields": {
+        "parent_key": "$proc:4400",
+        "image_name": "notes_helper.exe"
+      },
+      "expect_accept": false,
+      "contract_probe": true
+    },
+    {
+      "op": "emit",
+      "channel": "file-hash-probe",
+      "kind": "file.hash",
+      "subject": "file|00c0ffee|notes1",
+      "fields": {
+        "sha256": "not-a-sha256",
+        "path": "C:\\Users\\demo\\Documents\\notes.txt"
+      },
+      "expect_accept": false,
+      "contract_probe": true
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-network",
+      "kind": "net.connect",
+      "subject": "tcp|v4|198.51.100.30|443|global",
+      "fields": {
+        "process_key": "$proc:4400",
+        "x-vendor.session": "s-01"
+      }
+    },
+    {
+      "op": "pump",
+      "until_idle": true
+    },
+    {
+      "op": "heartbeat"
+    },
+    {
+      "op": "tick"
+    }
+  ],
+  "expect": {
+    "hannibal_detected": false,
+    "no_containment": true,
+    "ingest_rejections": {
+      "UNKNOWN_CRITICAL_FIELD": 2,
+      "CONTRACT_VIOLATION": 2
+    },
+    "intake": {
+      "contract_probes": 4,
+      "contract_probes_accepted": 0,
+      "journal_envelopes_failing_contract": 0,
+      "p0_recorded": 4,
+      "p0_dropped": 0
+    },
+    "trust_gates": {
+      "Critical-event persistence": "Healthy"
+    }
+  },
+  "provenance": "Synthetic fixture authored in this repository. No live sample, no real device data."
+}

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import cbor2
@@ -23,6 +24,7 @@ POLICY = json.loads((CONTRACTS / "priority_policy.json").read_text(encoding="utf
 # other keyword would be refused at load in C#, and could be validated differently here.
 SUBSET = {"$schema", "$id", "title", "description", "type", "properties", "patternProperties", "required",
           "additionalProperties", "maxProperties", "minLength", "maxLength", "pattern", "enum", "minimum", "maximum"}
+EXTENSION = re.compile(r"^x-[a-z0-9][a-z0-9_.-]{0,61}$")  # the patternProperties key of every payload contract
 OBSERVATION_KINDS = {"process.start", "process.stop", "net.connect", "net.denied", "file.read", "file.write",
                      "file.rename", "file.delete", "file.hash", "persist.change", "decoy.touch"}
 
@@ -161,4 +163,22 @@ def test_every_field_the_corpus_emits_is_declared_in_its_contract():
             fields = set(step.get("fields", {}))
             if scenario.get("category") == "event_fabric" and step.get("contract_probe"):
                 continue  # deliberate contract violations (SIM-F004)
+            fields = {f for f in fields if not EXTENSION.match(f)}  # optional x- extensions are always allowed
             assert fields <= declared, f"{path.name}: {step['kind']} sends {sorted(fields - declared)}"
+
+
+def test_contract_probes_are_only_in_event_fabric_scenarios_and_really_break_a_contract():
+    """SIM-F004's probes are skipped above; here each must be refused by its contract (jsonschema)."""
+    probes = 0
+    for path in sorted((ROOT / "scenarios").glob("corpus-sim-*/SIM-*.json")):
+        scenario = json.loads(path.read_text(encoding="utf-8"))
+        for step in scenario["steps"]:
+            if not step.get("contract_probe"):
+                continue
+            probes += 1
+            assert scenario["category"] == "event_fabric" and step.get("expect_accept") is False, path.name
+            entry = next(e for e in REGISTRY["contracts"] if e["event_type"] == step["kind"])
+            fields = {k: ("tcp|proc" if v.startswith("$proc:") else v) for k, v in step.get("fields", {}).items()}
+            assert not Draft202012Validator(_schema(entry["schema"])).is_valid(fields), f"{path.name}: probe passes its contract"
+    assert probes >= 4
+

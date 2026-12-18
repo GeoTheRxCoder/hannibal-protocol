@@ -31,7 +31,8 @@
         "malicious",
         "evidence_independence_negative",
         "telemetry_negative",
-        "ambiguous"
+        "ambiguous",
+        "event_fabric"
       ]
     },
     "threat_family": {
@@ -102,6 +103,7 @@
               "process",
               "emit",
               "emit_forged",
+              "flood",
               "replay_last",
               "skip_sequence",
               "probe_file",
@@ -112,6 +114,31 @@
               "sweep",
               "restore_first_action"
             ]
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20000
+          },
+          "distinct": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "forgery": {
+            "enum": [
+              "bad_mac",
+              "channel_mismatch",
+              "unknown_collector",
+              "foreign_device"
+            ]
+          },
+          "contract_probe": {
+            "type": "boolean",
+            "description": "event_fabric only: an authenticated observation that breaks its event contract on purpose (M016)"
+          },
+          "until_idle": {
+            "type": "boolean",
+            "description": "pump only: keep pumping until the journal is drained"
           }
         }
       }
@@ -189,6 +216,18 @@
           "additionalProperties": {
             "type": "string"
           }
+        },
+        "intake": {
+          "type": "object",
+          "description": "Event intake under load (Method Addenda item 3). A key checks equality; a min_ key checks a lower bound.",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "patternProperties": {
+            "^(min_)?(p0_sent|p0_recorded|p0_dropped|p0_merged_records|alert_silently_discarded|over_budget|rejected_overload|coalesced|sampled_out|contract_probes|contract_probes_accepted|journal_envelopes|journal_envelopes_failing_contract)$": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
         }
       }
     }
@@ -264,6 +303,40 @@
         "properties": {
           "negative_corpus": {
             "const": "telemetry"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "steps": {
+            "contains": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "op": {
+                      "const": "flood"
+                    }
+                  },
+                  "required": [
+                    "op"
+                  ]
+                },
+                {
+                  "required": [
+                    "contract_probe"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "category": {
+            "const": "event_fabric"
           }
         }
       }

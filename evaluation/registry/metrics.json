@@ -1,7 +1,7 @@
 {
   "registry": "SPEC-001 metric registry",
   "spec_version": "1.1",
-  "note": "M001-M009 are copied verbatim from the approved metric catalog. M010-M014 name measurements the spec asks for without assigning an ID; their IDs are provisional until the owner confirms them.",
+  "note": "M001-M009 are copied verbatim from the approved metric catalog. M010-M016 name measurements the spec or the approved Method Addenda ask for without assigning an ID; their IDs are provisional until the owner confirms them.",
   "metrics": [
     {
       "metric_id": "M001",
@@ -155,6 +155,28 @@
       "cadence": "Per run",
       "owner": "Detection lead",
       "source": "SPEC-001 Gathering Results v1.1 \u00a74.1, \u00a74.3; metric ID assigned in this repository",
+      "provisional": true
+    },
+    {
+      "metric_id": "M015",
+      "metric_name": "Event priority integrity under overload",
+      "target_or_rule": "0 P0 (Critical) records dropped and 0 alert-class (P1 High, P2 Alert) events silently discarded under overload; P3 (Routine) merging and sampling reported with counts",
+      "gate": "Report",
+      "data_source": "Scenario harness evidence (intake counters, trust-boundary records)",
+      "cadence": "Per build",
+      "owner": "Core/security lead",
+      "source": "SPEC-001 Method Addenda, Event Priority and Overload Policy v1.1 (P0 never silently dropped; Alert events not silently discarded; Routine sampling or coalescing permitted); metric ID assigned in this repository (owner decisions of slice B)",
+      "provisional": true
+    },
+    {
+      "metric_id": "M016",
+      "metric_name": "Event contract conformance",
+      "target_or_rule": "0 events that break their registered event contract are accepted into the journal",
+      "gate": "Report",
+      "data_source": "Scenario harness evidence (contract probes, journaled envelopes)",
+      "cadence": "Per build",
+      "owner": "Core/security lead",
+      "source": "SPEC-001 Method Addenda, Event Serialization and Contract Validation (validation before an event reaches an agent); metric ID assigned in this repository (owner decisions of slice B)",
       "provisional": true
     }
   ]
