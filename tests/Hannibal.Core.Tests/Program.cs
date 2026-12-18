@@ -2,6 +2,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Hannibal.Contracts;
+using Hannibal.Contracts.Events;
 using Hannibal.Core.Agents;
 using Hannibal.Core.Analysis;
 using Hannibal.Core.Crypto;
@@ -178,6 +179,30 @@ Section("Signed model loading (relay)");
     var sc = m!.Scorer.Score([1000, 0, 0, 0, 0, 0, 0, 0], 1.0);
     Expect(sc.IsScorable && sc.ExceededTrainingCaps == 1, "A clipped feature spike is disclosed as out of training support");
     Expect(!m.Scorer.Score([1, 0, 0, 0, 0, 0, 0, 0], 0.5).IsScorable, "Low telemetry coverage makes a window unscorable, not benign");
+}
+
+Section("Rollback to a known-good model (CSVSE drill primitive)");
+{
+    var s = new TestSigner(); long now = 1_900_000_000_000L;
+    object Art(string id, double threshold) => new
+    {
+        feature_schema = "lineage-60s-v2", model_id = id, min_coverage = 0.9, is_candidate_only = false,
+        winsor_caps = Enumerable.Repeat(10.0, 8), mean = Enumerable.Repeat(0.5, 8), scale = Enumerable.Repeat(1.0, 8),
+        centroids = new[] { Enumerable.Repeat(0.0, 8) }, thresholds = new[] { threshold }
+    };
+    var good = TestSigner.Bundle("model", "m", 3, now - 1, now + 9999, Art("km-good", 2.0));
+    var failedRelease = TestSigner.Bundle("model", "m", 4, now - 1, now + 9999, Art("km-failed", 0.5));
+    var reissued = TestSigner.Bundle("model", "m", 5, now, now + 9999, Art("km-good", 2.0));
+    var g = SignedBundleVerifier.Verify(good, s.Sign(good), s.Root(), "model", now, 2);
+    var r = SignedBundleVerifier.Verify(reissued, s.Sign(reissued), s.Root(), "model", now, 4);
+    Expect(g.Ok && r.Ok && r.Bundle!.Payload.GetRawText() == g.Bundle!.Payload.GetRawText(),
+        "Known-good model content re-issued as a higher version is accepted unchanged, without the failed release");
+    var (restored, rc) = SignedModelLoader.Load(reissued, s.Sign(reissued), s.Root(), now, 4);
+    Expect(restored is { ModelId: "km-good", ShadowOnly: false } && rc == "OK", "The re-issued known-good model loads");
+    Expect(SignedModelLoader.Load(good, s.Sign(good), s.Root(), now, 5).Code == "BUNDLE_ROLLBACK",
+        "After recovery the old known-good bundle cannot be replayed");
+    Expect(SignedModelLoader.Load(failedRelease, s.Sign(failedRelease), s.Root(), now, 5).Code == "BUNDLE_ROLLBACK",
+        "After recovery the failed release cannot be replayed");
 }
 
 Section("Broker IPC");
@@ -398,6 +423,503 @@ Section("Cross-language signing (Python release tool -> C# verifier)");
         try { TrustRoot.Parse(File.ReadAllText(Path.Combine(fx, "trust-root-1of1.json")).Replace("\"threshold\": 1", "\"threshold\": 3")); }
         catch (FormatException) { badRoot = true; }
         Expect(badRoot, "Trust root with an impossible threshold is refused");
+    }
+}
+
+Section("Event contracts and canonical CBOR (Method Addenda item 7)");
+{
+    string? dir = AppContext.BaseDirectory;
+    while (dir is not null && !File.Exists(Path.Combine(dir, "Directory.Build.props"))) dir = Path.GetDirectoryName(dir);
+    string vectorsPath = Path.Combine(dir ?? ".", "contracts", "test-vectors", "events.json");
+    var reg = ContractRegistry.Default;
+    Expect(reg.Contracts.Count == 12 && ObservationKinds.All.All(reg.IsRegistered) && reg.IsRegistered("trust.boundary_violation"),
+        "Every observation kind and trust.boundary_violation has a registered contract");
+    Expect(ObservationKinds.All.All(EventPriorityPolicy.Default.Names) && EventPriorityPolicy.Default.Admission.Provisional,
+        "Every observation kind has a priority; the admission values are marked provisional (R17)");
+    Expect(EventPriorityPolicy.Default.Classify("trust.boundary_violation") == PriorityClass.P0 &&
+           EventPriorityPolicy.Default.Classify("file.rename") == PriorityClass.P1 &&
+           EventPriorityPolicy.Default.Classify("persist.change") == PriorityClass.P2 &&
+           EventPriorityPolicy.Default.Classify("net.connect") == PriorityClass.P3 &&
+           EventPriorityPolicy.Default.Classify("not.a.type") == PriorityClass.P2,
+        "Priority comes from the event-type policy; an unnamed type is Alert, never Routine");
+
+    // A registered contract version is immutable: a changed schema file fails the pinned hash.
+    bool tamperRefused = false;
+    try
+    {
+        ContractRegistry.Load(name =>
+        {
+            var b = ContractRegistry.ReadResource(name);
+            if (name == "net.connect.v1.schema.json") b = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(b).Replace("\"maxLength\": 512", "\"maxLength\": 513"));
+            return b;
+        });
+    }
+    catch (InvalidDataException) { tamperRefused = true; }
+    Expect(tamperRefused, "A registered contract edited in place is refused at load (immutable SchemaVersion)");
+    bool keywordRefused = false;
+    try { _ = new ContractSchema(System.Text.Json.JsonDocument.Parse("{\"type\":\"object\",\"if\":{}}").RootElement); }
+    catch (InvalidDataException) { keywordRefused = true; }
+    Expect(keywordRefused, "A schema keyword outside the supported subset is refused");
+
+    if (!File.Exists(vectorsPath)) Expect(false, "Shared event test vectors present (contracts/test-vectors/events.json)");
+    else
+    {
+        using var vdoc = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(vectorsPath));
+        var v = vdoc.RootElement;
+        int validOk = 0, validTotal = 0;
+        foreach (var t in v.GetProperty("valid").EnumerateArray())
+        {
+            validTotal++;
+            var e = t.GetProperty("envelope");
+            string? Str(string n) => e.GetProperty(n).ValueKind == System.Text.Json.JsonValueKind.Null ? null : e.GetProperty(n).GetString();
+            var env = new EventEnvelope(Str("event_id")!, Str("event_type")!, e.GetProperty("schema_version").GetInt32(), Str("device_id")!,
+                Str("producer_id")!, e.GetProperty("device_sequence").GetInt64(), Str("trace_id")!, Str("correlation_id"), Str("causation_id"),
+                Str("idempotency_key")!, e.GetProperty("event_time_ms").GetInt64(), e.GetProperty("collection_time_ms").GetInt64(),
+                Enum.Parse<PriorityClass>(Str("priority_class")!), null,
+                e.GetProperty("payload").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!));
+            byte[] bytes = CanonicalCbor.Encode(env);
+            var back = CanonicalCbor.DecodeEnvelope(bytes);
+            bool same = Convert.ToHexStringLower(bytes) == t.GetProperty("cbor_hex").GetString()
+                        && CanonicalCbor.EnvelopeHash(env) == t.GetProperty("sha256").GetString()
+                        && CanonicalCbor.Encode(back).AsSpan().SequenceEqual(bytes)
+                        && reg.ValidateEnvelope(env).Ok;
+            if (same) validOk++; else Console.WriteLine("  vector " + t.GetProperty("name").GetString() + " differs");
+        }
+        Expect(validTotal >= 4 && validOk == validTotal, $"C# canonical CBOR matches the independent cbor2 bytes and hashes ({validOk}/{validTotal} vectors)");
+
+        int invalidOk = 0, invalidTotal = 0;
+        foreach (var t in v.GetProperty("invalid").EnumerateArray())
+        {
+            invalidTotal++;
+            string expect = t.GetProperty("expect").GetString()!, got = "ACCEPTED";
+            try { CanonicalCbor.DecodeEnvelope(Convert.FromHexString(t.GetProperty("cbor_hex").GetString()!)); }
+            catch (CborContractException ex) { got = ex.Code; }
+            if (got == expect) invalidOk++; else Console.WriteLine($"  invalid vector {t.GetProperty("name").GetString()}: expected {expect}, got {got}");
+        }
+        Expect(invalidTotal >= 15 && invalidOk == invalidTotal, $"Strict decoder refuses every invalid encoding with its expected code ({invalidOk}/{invalidTotal})");
+
+        int contractOk = 0, contractTotal = 0;
+        foreach (var t in v.GetProperty("contracts").EnumerateArray())
+        {
+            contractTotal++;
+            var payload = t.GetProperty("payload").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!);
+            var r = reg.ValidatePayload(t.GetProperty("event_type").GetString()!, t.GetProperty("schema_version").GetInt32(), payload);
+            if (r.Code == t.GetProperty("expect").GetString()) contractOk++;
+            else Console.WriteLine($"  contract vector {t.GetProperty("name").GetString()}: expected {t.GetProperty("expect").GetString()}, got {r.Code} {r.Detail}");
+        }
+        Expect(contractTotal >= 15 && contractOk == contractTotal, $"Contract checks give the expected code for every payload vector ({contractOk}/{contractTotal})");
+    }
+
+    var c1 = reg.Schema("net.connect", 1);
+    ContractSchema Edit(string json) => new(System.Text.Json.JsonDocument.Parse(json).RootElement);
+    string baseJson = Encoding.UTF8.GetString(ContractRegistry.ReadResource("net.connect.v1.schema.json"));
+    var additive = Edit(baseJson.Replace("\"dedupe\": {", "\"x_new\": { \"type\": \"string\", \"maxLength\": 10 },\n    \"dedupe\": {"));
+    var required = Edit(baseJson.Replace("\"required\": []", "\"required\": [\"process_key\"]"));
+    var narrowed = Edit(baseJson.Replace("\"maxLength\": 512", "\"maxLength\": 100"));
+    Expect(ContractCompatibility.Compare(c1, additive).Compatible, "Adding an optional field is backward-compatible");
+    Expect(!ContractCompatibility.Compare(c1, required).Compatible && !ContractCompatibility.Compare(c1, narrowed).Compatible,
+        "A new required field or a narrowed limit needs a new version");
+    var withClass = new EventEnvelope("e", "net.connect", 1, "host-1", "p", 1, "t", null, null, "e", 1, 1, PriorityClass.P3, "C1",
+        new Dictionary<string, string>());
+    bool classRefused = false;
+    try { CanonicalCbor.Encode(withClass); } catch (CborContractException ex) { classRefused = ex.Code == "DATA_CLASSIFICATION_UNDEFINED"; }
+    Expect(classRefused && !reg.ValidateEnvelope(withClass).Ok, "No data class is written until the owner defines C0-C4 (R7)");
+}
+
+Section("Event envelope, priority and overload (Method Addenda items 3 and 7)");
+{
+    using var r = new Rig();
+    TripDecoy(r);
+    var rows = r.Store.ListEnvelopes();
+    long journaled = r.Store.ReadAfter(0, 10_000).Count;
+    Expect(rows.Count == journaled && rows.All(x => CanonicalCbor.EnvelopeHash(HannibalStore.EnvelopeOf(x)) == (string)x[17]!),
+        "Every journal entry has an envelope whose SHA-256 recomputes from its stored fields");
+    Expect(rows.Select(x => (long)x[7]!).SequenceEqual(Enumerable.Range(1, rows.Count).Select(i => (long)i)),
+        "Device sequence rises by one per journaled event");
+    var env = rows.Select(HannibalStore.EnvelopeOf).ToList();
+    var start = env.Where(e => e.EventType == ObservationKinds.ProcessStart).ToDictionary(e => e.Payload["image_name"]);
+    var rename = env.Single(e => e.EventType == ObservationKinds.FileRename);
+    Expect(start["helper.exe"].CausationId == start["invoice_viewer.exe"].EventId && rename.CausationId == start["helper.exe"].EventId
+           && start["explorer.exe"].CausationId is null,
+        "Causation points to the parent's start, or the acting process's start");
+    Expect(env.Select(e => e.TraceId).Distinct().Count() == 1 && start["explorer.exe"].TraceId == "trace-" + start["explorer.exe"].EventId,
+        "A process tree shares one trace");
+    Expect(env.All(e => e.CorrelationId is not null && e.IdempotencyKey == e.EventId && e.DataClassification is null && e.ProducerId.StartsWith("col-")),
+        "Correlation is the raw root, the idempotency key is the event ID, and no data class is set (R7)");
+    Expect(start["helper.exe"].PriorityClass == PriorityClass.P3 && rename.PriorityClass == PriorityClass.P1,
+        "Priority comes from the event-type policy (process start P3, file rename P1)");
+
+    // Contracts are checked after authentication and before the journal.
+    var net = CaptureChannels.EtwKernelNetwork;
+    var producerPriority = r.Emit(net, ObservationKinds.NetConnect, Endpoint, new() { ["process_key"] = Rig.Proc(4002), ["priority"] = "P0" });
+    var missing = r.Emit(CaptureChannels.EtwKernelProcess, ObservationKinds.ProcessStart, Rig.Proc(5000), new() { ["image_name"] = "x.exe" });
+    var tooLong = r.Emit(net, ObservationKinds.NetConnect, Endpoint, new() { ["process_key"] = new string('a', 600) });
+    var extension = r.Emit(net, ObservationKinds.NetConnect, Endpoint, new() { ["process_key"] = Rig.Proc(4002), ["x-vendor.note"] = "kept" });
+    Expect(producerPriority.Code == "UNKNOWN_CRITICAL_FIELD" && !producerPriority.Accepted, "A producer cannot set its own priority");
+    Expect(missing.Code == "CONTRACT_VIOLATION" && tooLong.Code == "CONTRACT_VIOLATION", "A missing required field or an over-long field breaks the contract");
+    Expect(extension.Accepted, "An x- extension field is accepted and may be ignored");
+    Expect(r.Store.ReadAfter(0, 10_000).Count == journaled + 1, "Refused events never reach the journal, so no agent sees them");
+    Expect(r.Store.ListCollectors().All(c => (long)c[4]! == 0), "A refused event is not counted as a lost event");
+    var forged = r.Collectors[net].Make(ObservationKinds.NetConnect, Endpoint, r.Clock.Now) with { MacHex = new string('0', 64) };
+    r.Ingestor.Ingest(forged);
+    r.Ingestor.Ingest(forged with { CollectorId = new string('g', 300) });
+    var tb = r.Store.ListTrustBoundary();
+    var codes = tb.Select(x => (string)x[3]!).ToList();
+    Expect(codes.SequenceEqual(["UNKNOWN_CRITICAL_FIELD", "CONTRACT_VIOLATION", "CONTRACT_VIOLATION", "BAD_MAC", "UNKNOWN_COLLECTOR"]),
+        "Every refusal becomes a P0 trust-boundary record, in order");
+    Expect(tb.All(x => CanonicalCbor.EnvelopeHash(CriticalPersistence.TrustBoundaryEnvelope((string)x[0]!, Rig.Device, (long)x[1]!,
+               (long)x[2]!, (string)x[3]!, (string)x[4]!, (string?)x[5], (string?)x[6], (string?)x[7], (string?)x[8], (long)x[9]!)) == (string)x[11]!)
+           && ((string)tb[^1][4]!).Length == 128,
+        "Trust-boundary records carry a verifiable envelope, and claimed values are truncated");
+    var tbEnv = CriticalPersistence.TrustBoundaryEnvelope("tbv-x", Rig.Device, 1, 1, "BAD_MAC", "col", "c", "k", "d", "why", 1);
+    Expect(ContractRegistry.Default.ValidateEnvelope(tbEnv).Ok, "Trust-boundary records meet their own contract");
+    Expect(StatusSnapshot.Build(r.Runtime, r.Clock.Now).TrustGates.Single(g => g.Name == "Critical-event persistence").Status == "Healthy",
+        "Critical-event persistence is a trust gate in the snapshot");
+}
+{
+    // Small provisional-style values so the load rules can be seen with a few dozen events.
+    var small = new AdmissionSettings(WindowMs: 1000, WindowCapacity: 20, P0Reserve: 5, CoalesceFrom: 8, AlertOverflow: 3, P1Retries: 3, Provisional: true);
+    using var r = new Rig(admission: small);
+    var net = CaptureChannels.EtwKernelNetwork;
+    var results = new List<IngestResult>();
+    for (int i = 0; i < 10; i++) results.Add(r.Emit(net, ObservationKinds.NetConnect, Endpoint, new() { ["process_key"] = Rig.Proc(4002) }));
+    for (int i = 0; i < 10; i++) results.Add(r.Emit(net, ObservationKinds.NetConnect, $"tcp|v4|198.51.100.{i}|443|global", new() { ["process_key"] = Rig.Proc(4002) }));
+    for (int i = 0; i < 5; i++) results.Add(r.Emit(CaptureChannels.EtwKernelFile, ObservationKinds.FileRename, $"file|00c0ffee|d{i}", new() { ["process_key"] = Rig.Proc(4002), ["path"] = $@"C:\Users\demo\Documents\d{i}.docx" }));
+    var forged = r.Collectors[net].Make(ObservationKinds.NetConnect, Endpoint, r.Clock.Now) with { MacHex = new string('0', 64) };
+    for (int i = 0; i < 10; i++) results.Add(r.Ingestor.Ingest(forged));
+    var by = results.GroupBy(x => x.Code).ToDictionary(g => g.Key, g => g.Count());
+    var t = r.Store.IntakeTotals();
+    Expect(by["COALESCED"] == 2 && results.Where(x => x.Code == "COALESCED").All(x => x.EventSeq == results[0].EventSeq)
+           && (long)r.Store.ListEnvelopes()[0][16]! == 2,
+        "Under load, a repeated routine event is merged into the first one and the count is kept on it");
+    Expect(by["SAMPLED_OUT"] == 3 && t["P3"][0] == 15 && t["P3"][1] == 2 && t["P3"][2] == 3,
+        "Past the shared capacity, routine events are sampled out and counted");
+    Expect(t["P1"][3] == 3 && t["P1"][4] == 2 && by["OVERLOAD_REJECTED"] == 2 && results.Skip(20).Take(3).All(x => x.Accepted),
+        "Alert-class events use the overflow allowance, then are refused explicitly and counted");
+    var (records, refusals, merged) = r.Store.TrustBoundaryTotals();
+    Expect(refusals == 10 && records == 6 && merged == 1 && t["P0"][0] == 5 && t["P0"][5] == 5,
+        "P0 records past the capacity are merged into a counted record: none is dropped");
+    long journaled = r.Store.ReadAfter(0, 10_000).Count;
+    Expect(results.Count == journaled + by["COALESCED"] + by["SAMPLED_OUT"] + by["OVERLOAD_REJECTED"] + refusals,
+        "Every event is accounted for: journaled, merged, sampled, refused for overload, or a trust-boundary record");
+    var intake = StatusSnapshot.Build(r.Runtime, r.Clock.Now).Intake!;
+    Expect(intake.UnderLoad && intake.ThresholdsProvisional && intake.Classes.Single(c => c.PriorityClass == "P3").SampledOut == 3,
+        "The snapshot shows the load state, the intake counts and that the values are provisional");
+    r.Clock.Now += 1000;
+    Expect(r.Emit(net, ObservationKinds.NetConnect, "tcp|v4|198.51.100.200|443|global", new() { ["process_key"] = Rig.Proc(4002) }).Accepted,
+        "Capacity is counted per window and starts again in the next one");
+}
+{
+    using var r = new Rig();
+    r.StartProcess(4000, 0, "explorer.exe", "trusted");
+    r.Runtime.Pump();
+    string decoy = DecoyOf(r);
+    long before = r.Store.ReadAfter(0, 10_000).Count;
+    r.Store.Db.Execute("PRAGMA query_only=ON"); // fault injection: the store refuses every write
+    var touch = r.Emit(CaptureChannels.EtwKernelFile, ObservationKinds.FileRename, "file|00c0ffee|decoy0",
+        new() { ["process_key"] = Rig.Proc(4000), ["path"] = decoy });
+    var routine = r.Emit(CaptureChannels.EtwKernelNetwork, ObservationKinds.NetConnect, Endpoint, new() { ["process_key"] = Rig.Proc(4000) });
+    r.Ingestor.Ingest(r.Collectors[CaptureChannels.EtwKernelNetwork].Make(ObservationKinds.NetConnect, Endpoint, r.Clock.Now) with { MacHex = new string('0', 64) });
+    bool pumpQuiet = r.Runtime.Pump() == 0;
+    r.Runtime.Tick();
+    var snap = StatusSnapshot.Build(r.Runtime, r.Clock.Now);
+    Expect(touch.Code == "SPOOLED" && r.Store.Critical.Degraded && snap.Intake!.State == "degraded"
+           && snap.TrustGates.Single(g => g.Name == "Critical-event persistence").Status == "High",
+        "A failed P1 write enters a visible degraded-security state and the event goes to the spool");
+    Expect(routine.Code == "STORE_UNAVAILABLE" && r.Ingestor.LostToStoreFailure == 1, "A routine event the store refuses is counted, not silently lost");
+    Expect(pumpQuiet && r.Store.Critical.VerifySpool().Ok && r.Store.Critical.SpooledRecords >= 3,
+        "While degraded the pipeline waits, and the spool's hash chain verifies");
+    r.Store.Db.Execute("PRAGMA query_only=OFF");
+    int consumed = r.Runtime.Pump();
+    var after = r.Store.ReadAfter(0, 10_000);
+    snap = StatusSnapshot.Build(r.Runtime, r.Clock.Now);
+    Expect(!r.Store.Critical.Degraded && consumed >= 1 && after.Count == before + 1 && after[^1].Kind == ObservationKinds.FileRename
+           && r.Store.ListEnvelopes().Count == after.Count && r.Store.ListTrustBoundary().Count == 1,
+        "Recovery replays the spool into the store and the pipeline processes the held event");
+    Expect(snap.Incidents.Count == 1 && snap.TrustGates.Single(g => g.Name == "Critical-event persistence").Status == "Healthy"
+           && r.Store.Audit.FirstBrokenLink() is null && !File.Exists(r.Store.Critical.SpoolPath),
+        "After recovery the decoy incident opens, the gate is healthy and the audit chain is intact");
+    var kinds = r.Store.Db.Query("SELECT kind FROM audit_chain").Select(x => (string)x[0]!).ToList();
+    Expect(kinds.Contains("P0_SPOOL_RECOVERED") && kinds.Contains("CORE_PERSISTENCE_FAILURE"),
+        "The recovery and the lost routine event are both in the audit chain");
+
+    r.Store.Db.Execute("PRAGMA query_only=ON");
+    r.Emit(CaptureChannels.EtwKernelFile, ObservationKinds.FileDelete, "file|00c0ffee|x1", new() { ["process_key"] = Rig.Proc(4000), ["path"] = decoy });
+    var lines = File.ReadAllLines(r.Store.Critical.SpoolPath);
+    int at = Array.FindIndex(lines, l => l.Contains("file.delete"));
+    lines[at] = lines[at].Replace("file.delete", "file.write");
+    File.WriteAllLines(r.Store.Critical.SpoolPath, lines);
+    r.Store.Db.Execute("PRAGMA query_only=OFF");
+    long journal = r.Store.ReadAfter(0, 10_000).Count;
+    r.Runtime.Pump();
+    snap = StatusSnapshot.Build(r.Runtime, r.Clock.Now);
+    Expect(r.Store.ReadAfter(0, 10_000).Count == journal && r.Store.Critical.UnverifiedSpools.Count == 1
+           && snap.TrustGates.Single(g => g.Name == "Critical-event persistence").Status == "Review"
+           && r.Store.Db.Query("SELECT 1 FROM audit_chain WHERE kind='P0_SPOOL_UNVERIFIED'").Count == 1,
+        "A spool that does not verify is never replayed: it is set aside and review is required");
+    var reopened = new CriticalPersistence(r.Store.Critical.SpoolPath + ".probe");
+    File.WriteAllText(r.Store.Critical.SpoolPath + ".probe", "");
+    Expect(!reopened.Degraded && new CriticalPersistence(r.Store.Critical.SpoolPath + ".probe").Degraded,
+        "A spool left from an earlier run means degraded from the start");
+}
+
+Section("Agent supervisor (Method Addenda item 4)");
+{
+    long Off(Rig r, AgentStage s) => r.Runtime.Supervisor.Offset(s);
+    long Audits(Rig r, string kind) => r.Store.Db.Query("SELECT 1 FROM audit_chain WHERE kind=?", kind).Count;
+    {
+        using var r = new Rig();
+        TripDecoy(r); r.Runtime.Pump();
+        long head = r.Store.JournalHead();
+        Expect(AgentSupervisor.JournalStages.All(s => Off(r, s) == head) && r.Store.GetOffset(CoreRuntime.Consumer) == head
+               && Only(r).DecisionKind == "Alert",
+            "With no fault every stage reaches the journal head in one pump and the pipeline offset follows them");
+        Expect(AgentSupervisor.ValuesProvisional && AgentSupervisor.BackoffBaseMs == 1000 && AgentSupervisor.QuarantineCrashes == 5,
+            "Restart backoff and quarantine values are labelled provisional");
+    }
+    {
+        var faults = new AgentFaultPlan();
+        using var r = new Rig(faults: faults);
+        faults.Slow(AgentStage.TacticalML, 1);
+        TripDecoy(r); r.Runtime.Pump();
+        long head = r.Store.JournalHead();
+        var ml = r.Runtime.Supervisor.Status(AgentStage.TacticalML, r.Clock.Now);
+        Expect(Only(r).DecisionKind == "Alert" && Off(r, AgentStage.ThreatDetection) == head && Off(r, AgentStage.TacticalML) == 1
+               && ml.State == "slow" && ml.Lag == head - 1,
+            "A slow TacticalML holds back nothing else: the detection and the decision are made in the same pump");
+        while (r.Runtime.Pump() > 0) { }
+        Expect(Off(r, AgentStage.TacticalML) == head, "The slow stage catches up without skipping an entry");
+    }
+    {
+        var faults = new AgentFaultPlan();
+        using var r = new Rig(faults: faults);
+        faults.Crash(AgentStage.ThreatDetection, 2);
+        TripDecoy(r); r.Runtime.Pump();
+        long head = r.Store.JournalHead();
+        var st = r.Runtime.Supervisor.Status(AgentStage.ThreatDetection, r.Clock.Now);
+        Expect(r.Store.Count("incidents") == 0 && Off(r, AgentStage.Reconnaissance) == head && Off(r, AgentStage.TacticalML) == head
+               && Off(r, AgentStage.ThreatDetection) == 0 && st.State == "crashed" && st.RestartAtMs == r.Clock.Now + 1000,
+            "A crashed ThreatDetection stops at its offset; Reconnaissance and TacticalML keep going");
+        r.Runtime.Pump();
+        Expect(r.Store.Count("incidents") == 0, "No restart before the backoff has passed");
+        r.Clock.Now += 1000; r.Runtime.Pump();
+        st = r.Runtime.Supervisor.Status(AgentStage.ThreatDetection, r.Clock.Now);
+        Expect(st.State == "crashed" && st.Restarts == 1 && st.RestartAtMs == r.Clock.Now + 2000, "The second crash doubles the backoff");
+        r.Clock.Now += 2000; r.Runtime.Pump();
+        st = r.Runtime.Supervisor.Status(AgentStage.ThreatDetection, r.Clock.Now);
+        Expect(st.State == "healthy" && st.Restarts == 2 && Off(r, AgentStage.ThreatDetection) == head && Only(r).DecisionKind == "Alert",
+            "After its restart ThreatDetection processes every entry it missed, and the detection lands");
+        Expect(Audits(r, "AGENT_CRASH") == 2 && Audits(r, "AGENT_RESTART") == 2 && r.Store.Audit.FirstBrokenLink() is null,
+            "Each crash and restart is in the audit chain");
+    }
+    {
+        var faults = new AgentFaultPlan();
+        using var r = new Rig(faults: faults);
+        long resume = r.Clock.Now + 60_000;
+        faults.Stall(AgentStage.Decision, resume);
+        TripDecoy(r); r.Runtime.Pump(); r.HeartbeatAll(); r.Runtime.Tick();
+        var st = r.Runtime.Supervisor.Status(AgentStage.Decision, r.Clock.Now);
+        Expect(r.Store.Count("incidents") == 1 && r.Store.Count("evidence_records") >= 1 && r.Store.Count("policy_decisions") == 0
+               && r.Broker.Intents().Count == 0 && st.State == "stalled" && st.Lag == 1,
+            "A stalled decision stage: findings and the incident are recorded, but nothing is decided or acted on");
+        var snap = StatusSnapshot.Build(r.Runtime, r.Clock.Now);
+        Expect(snap.Agents.Single(a => a.Name == "Overwatch").Health == "degraded", "The stalled stage shows as degraded");
+        r.Clock.Now = resume; r.Runtime.Pump();
+        var outage = r.Runtime.Supervisor.DecisionOutages.Single();
+        long decided = (long)r.Store.Db.Scalar("SELECT decision_ms FROM policy_decisions")!;
+        Expect(r.Store.Count("policy_decisions") == 1 && r.Runtime.Supervisor.DecisionsMade == 1 && outage.To == resume && decided >= resume,
+            "When it resumes it makes exactly one decision, after the outage, and only it makes decisions");
+    }
+    {
+        var faults = new AgentFaultPlan();
+        using var r = new Rig(faults: faults);
+        faults.Crash(AgentStage.Reconnaissance, 10);
+        TripDecoy(r);
+        for (int k = 0; k < 6; k++) { r.Runtime.Pump(); r.Clock.Now += 60_000; }
+        var st = r.Runtime.Supervisor.Status(AgentStage.Reconnaissance, r.Clock.Now);
+        r.HeartbeatAll(); r.Runtime.Tick();
+        var recon = StatusSnapshot.Build(r.Runtime, r.Clock.Now).Agents.Single(a => a.Name == "Reconnaissance");
+        Expect(st.State == "quarantined" && st.Crashes == 5 && Audits(r, "AGENT_QUARANTINED") == 1
+               && Off(r, AgentStage.ThreatDetection) == 0 && Off(r, AgentStage.TacticalML) == 0 && r.Store.Count("incidents") == 0
+               && recon.Health == "degraded",
+            "Five crashes within five minutes quarantine the stage; the stages that need it wait and nothing is decided");
+    }
+    {
+        var faults = new AgentFaultPlan();
+        using var r = new Rig(faults: faults);
+        string decoy = DecoyOf(r);
+        r.StartProcess(4000, 0, "explorer.exe", "trusted"); r.StartProcess(4001, 4000, "invoice_viewer.exe", "unsigned");
+        r.Runtime.Pump();
+        faults.Crash(AgentStage.Reconnaissance, 1);
+        r.StartProcess(4002, 4001, "helper.exe", "unsigned");
+        r.Emit(CaptureChannels.EtwKernelFile, ObservationKinds.FileRename, "file|00c0ffee|decoy0",
+            new() { ["process_key"] = Rig.Proc(4002), ["path"] = decoy });
+        r.Runtime.Pump(); r.Clock.Now += 1000; r.Runtime.Pump();
+        var inc = r.Store.ListIncidents(5).Single();
+        Expect(inc.CorrelationKey == Rig.Proc(4001), "A restarted Reconnaissance rebuilds the process tree from the journal: the finding keeps its lineage");
+    }
+    {
+        using var r = new Rig();
+        TripDecoy(r); r.Runtime.Pump();
+        var inc = r.Store.ListIncidents(5).Single();
+        var m = typeof(CoreRuntime).GetMethod("OverwatchDecide", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        bool refused = false;
+        try { m.Invoke(r.Runtime, [inc, r.Store.GetEvidence(inc.IncidentId), r.Clock.Now, null, null]); }
+        catch (System.Reflection.TargetInvocationException ex) when (ex.InnerException is InvalidOperationException) { refused = true; }
+        Expect(refused, "Overwatch refuses to decide outside the decision stage");
+        bool sentry = false;
+        try { AgentFaultPlan.StageOf(AgentId.Sentry); } catch (ArgumentException) { sentry = true; }
+        Expect(sentry, "Sentry (the trusted ingestor) is not a schedulable stage and cannot be faulted");
+    }
+    {
+        var faults = new AgentFaultPlan();
+        using var r = new Rig(faults: faults);
+        faults.Crash(AgentStage.ThreatDetection, 1);
+        TripDecoy(r); r.Runtime.Pump(); r.Runtime.Tick();
+        var snap = StatusSnapshot.Build(r.Runtime, r.Clock.Now);
+        var td = snap.Agents.Single(a => a.Name == "ThreatDetection");
+        var recon = snap.Agents.Single(a => a.Name == "Reconnaissance");
+        Expect(td.State == "crashed" && td.Lag > 0 && td.Health == "degraded" && recon.State == "healthy" && recon.Lag == 0
+               && snap.Agents.Single(a => a.Name == "Sentry").State is null && snap.Peers is null,
+            "The status snapshot shows each stage's state and lag; Sentry has none, and there is no peer view without peers");
+    }
+    {
+        using var r = new Rig();
+        TripDecoy(r); r.Runtime.Pump();
+        long head = r.Store.JournalHead();
+        r.Store.Db.Execute("DELETE FROM consumer_offsets WHERE consumer_name LIKE 'agent:%'");
+        var again = new CoreRuntime(r.Store, r.Ingestor, r.Intake, r.Runtime.Broker, new ProtectedTargets(), new CoreOptions(Rig.Device), r.Clock.Read);
+        Expect(AgentSupervisor.JournalStages.All(s => again.Supervisor.Offset(s) == head) && again.Pump() == 0,
+            "A store made before B2 carries on: each stage starts from the old pipeline offset");
+    }
+}
+
+Section("Peer devices, record only (Method Addenda item 8)");
+{
+    byte[] Key() => RandomNumberGenerator.GetBytes(32);
+    long Tb(Rig r, string code) => (long)(r.Store.Db.Scalar(
+        "SELECT COALESCE(SUM(count),0) FROM trust_boundary_events WHERE code=? AND collector_id LIKE 'peer:%'", code) ?? 0L);
+    object?[] Gap(Rig r, long id) => r.Store.Db.Query("SELECT status,filled,filled_late FROM peer_gaps WHERE gap_id=?", id)[0];
+    var conn = new Dictionary<string, string> { ["process_key"] = "" };
+    {
+        using var r = new Rig();
+        var peers = new PeerIntake(r.Store, r.Ingestor, Rig.Device, r.Clock.Read);
+        bool self = false, shortKey = false;
+        try { peers.RegisterPeer(Rig.Device, Key()); } catch (ArgumentException) { self = true; }
+        try { peers.RegisterPeer("peer-a", new byte[16]); } catch (ArgumentException) { shortKey = true; }
+        Expect(self && shortKey && PeerIntake.ValuesProvisional && PeerIntake.GapDeadlineMs == 300_000,
+            "A peer needs a 256-bit simulation key, this device cannot be its own peer, and the values are provisional");
+    }
+    {
+        using var r = new Rig();
+        TripDecoy(r); r.Runtime.Pump();
+        long head = r.Store.JournalHead(), incidents = r.Store.Count("incidents"), decisions = r.Store.Count("policy_decisions");
+        var peers = new PeerIntake(r.Store, r.Ingestor, Rig.Device, r.Clock.Read);
+        byte[] ka = Key(), kb = Key(), kc = Key();
+        peers.RegisterPeer("peer-a", ka); peers.RegisterPeer("peer-b", kb); peers.RegisterPeer("peer-c", kc);
+        var a = new PeerSigner("peer-a", ka); var b = new PeerSigner("peer-b", kb, clockSkewMs: 90_000); var c = new PeerSigner("peer-c", kc);
+        var rename = new Dictionary<string, string> { ["process_key"] = "p", ["path"] = @"C:\Users\demo\Documents\decoy.docx" };
+
+        var ok1 = peers.Receive(a.Make("file.rename", r.Clock.Now, rename).Message);
+        var okb = peers.Receive(b.Make("net.connect", r.Clock.Now, conn).Message);
+        var okc = peers.Receive(c.Make("process.start", r.Clock.Now,
+            new Dictionary<string, string> { ["image_name"] = "x.exe", ["signer_status"] = "unsigned", ["parent_key"] = "" }).Message);
+        Expect(ok1.Code == "ACCEPTED" && okb.Code == "ACCEPTED" && okc.Code == "ACCEPTED" && r.Store.Count("peer_events") == 3,
+            "Authenticated peer events that meet their contracts are accepted and kept in peer_events");
+        Expect(okb.ClockOffsetMs == -90_000 && okb.UncertaintyMs == PeerIntake.MinUncertaintyMs,
+            "A peer 90 s ahead is recorded with an estimated offset of -90 s and the minimum uncertainty");
+
+        var unknown = new PeerSigner("peer-x", Key()).Make("net.connect", r.Clock.Now, conn).Message;
+        var replayed = a.Make("net.connect", r.Clock.Now, conn).Message;
+        bool firstReplay = peers.Receive(replayed).Accepted;
+        var forged = PeerSigner.Forge(a.Make("net.connect", r.Clock.Now, conn).Message);
+        var mismatch = new PeerSigner("peer-a", kb).Make("net.connect", r.Clock.Now, conn, sequence: 50).Message with { DeviceId = "peer-b" };
+        var garbage = new PeerMessage("peer-c", [0xff, 0x00], PeerIntake.ComputeMac(kc, [0xff, 0x00]));
+        var extra = c.Make("net.connect", r.Clock.Now, new Dictionary<string, string> { ["process_key"] = "", ["evil"] = "1" }).Message;
+        Expect(peers.Receive(unknown).Code == "PEER_UNKNOWN_DEVICE" && peers.Receive(forged).Code == "PEER_BAD_MAC"
+               && peers.Receive(mismatch).Code == "PEER_DEVICE_MISMATCH" && peers.Receive(garbage).Code == "PEER_MALFORMED"
+               && peers.Receive(extra).Code == "UNKNOWN_CRITICAL_FIELD",
+            "An unknown device, a bad MAC, a device mismatch, malformed CBOR and an unknown payload field are each refused");
+        Expect(firstReplay && peers.Receive(replayed).Code == "PEER_DUPLICATE" && Tb(r, "PEER_DUPLICATE") == 1
+               && Tb(r, "PEER_BAD_MAC") == 1 && Tb(r, "PEER_UNKNOWN_DEVICE") == 1 && Tb(r, "PEER_DEVICE_MISMATCH") == 1
+               && Tb(r, "PEER_MALFORMED") == 1 && Tb(r, "UNKNOWN_CRITICAL_FIELD") == 1,
+            "A replayed peer event is refused as a duplicate, and every refusal is a P0 trust-boundary record");
+
+        // A producer never sets priority: an envelope that claims P0 for a routine type is refused.
+        var env = a.Make("net.connect", r.Clock.Now, conn, sequence: 60).Envelope with { PriorityClass = PriorityClass.P0 };
+        var cbor = CanonicalCbor.Encode(env);
+        Expect(peers.Receive(new PeerMessage("peer-a", cbor, PeerIntake.ComputeMac(ka, cbor))).Code == "CONTRACT_VIOLATION",
+            "A peer event whose priority class is not the policy's class is refused");
+
+        Expect(r.Store.JournalHead() == head && r.Runtime.Pump() == 0 && r.Store.Count("incidents") == incidents
+               && r.Store.Count("policy_decisions") == decisions && r.Store.Count("security_events") == head,
+            "Record only: peer events, including a rename of a decoy path, add no journal entry, incident or decision");
+        var peerView = StatusSnapshot.Build(r.Runtime, r.Clock.Now).Peers;
+        Expect(peerView is { RecordOnly: true, ValuesProvisional: true } && peerView.Devices.Count == 3
+               && peerView.Devices.Single(d => d.DeviceId == "peer-b").ClockOffsetMs == -90_000
+               && peerView.Devices.Single(d => d.DeviceId == "peer-a").DuplicatesRefused == 1,
+            "The status snapshot shows each peer's clock offset and refusals, marked record only and provisional");
+    }
+    {
+        using var r = new Rig();
+        var peers = new PeerIntake(r.Store, r.Ingestor, Rig.Device, r.Clock.Read);
+        byte[] k = Key(); peers.RegisterPeer("peer-a", k);
+        var a = new PeerSigner("peer-a", k);
+        peers.Receive(a.Make("net.connect", r.Clock.Now, conn).Message);            // 1
+        peers.Receive(a.Make("net.connect", r.Clock.Now, conn).Message);            // 2
+        var held = a.Make("net.connect", r.Clock.Now, conn).Message;                 // 3, held back
+        r.Clock.Now += 1000;
+        peers.Receive(a.Make("net.connect", r.Clock.Now, conn).Message);            // 4: gap 3..3 opens
+        long gap1 = (long)r.Store.Db.Scalar("SELECT MAX(gap_id) FROM peer_gaps")!;
+        r.Clock.Now += 30_000;
+        var late = peers.Receive(held);
+        Expect(late.Accepted && late.LateReason == "out_of_sequence" && (string)Gap(r, gap1)[0]! == "reconciled",
+            "A held-back event that arrives before the deadline is kept, marked late, and reconciles its gap");
+
+        a.SkipSequence(2);                                                           // 5 and 6 never sent now
+        var buffered = a.Make("net.connect", r.Clock.Now, conn, sequence: 5).Message;
+        peers.Receive(a.Make("net.connect", r.Clock.Now, conn, sequence: 7).Message); // gap 5..6 opens
+        long gap2 = (long)r.Store.Db.Scalar("SELECT MAX(gap_id) FROM peer_gaps")!;
+        r.Clock.Now += PeerIntake.GapDeadlineMs + 1;
+        int swept = peers.Sweep();
+        var afterDeadline = peers.Receive(buffered);
+        var g2 = Gap(r, gap2);
+        Expect(swept == 1 && (string)g2[0]! == "unreconciled" && (long)g2[1]! == 0 && (long)g2[2]! == 1
+               && afterDeadline.Accepted && afterDeadline.Late,
+            "A gap not filled by its deadline becomes unreconciled; an event that fills it later is still kept and marked late");
+        Expect(r.Store.Db.Query("SELECT 1 FROM peer_events WHERE device_seq IN (1,2,4,7) AND late=1").Count == 0,
+            "History is never rewritten: events received in order stay unmarked");
+    }
+    {
+        using var r = new Rig();
+        var peers = new PeerIntake(r.Store, r.Ingestor, Rig.Device, r.Clock.Read);
+        byte[] ka = Key(), kb = Key();
+        peers.RegisterPeer("peer-a", ka); peers.RegisterPeer("peer-b", kb);
+        var a = new PeerSigner("peer-a", ka); var b = new PeerSigner("peer-b", kb, clockSkewMs: 90_000);
+        peers.Receive(a.Make("net.connect", r.Clock.Now, conn).Message);
+        peers.Receive(b.Make("net.connect", r.Clock.Now, conn).Message);
+        var (m1, e1) = a.Make("net.connect", r.Clock.Now, conn);
+        peers.Receive(m1);
+        r.Clock.Now += 500;
+        var close = peers.Receive(b.Make("net.connect", r.Clock.Now, conn, causationId: e1.EventId).Message);
+        r.Clock.Now += 10_000;
+        var apart = peers.Receive(b.Make("net.connect", r.Clock.Now, conn, causationId: e1.EventId).Message);
+        var sameDevice = peers.Receive(a.Make("net.connect", r.Clock.Now, conn, causationId: e1.EventId).Message);
+        Expect(close.OrderUncertain && !apart.OrderUncertain && !sameDevice.OrderUncertain,
+            "Cross-device order is marked uncertain only when the corrected times are within the combined uncertainty");
+
+        TripDecoy(r);
+        string localId = (string)r.Store.Db.Scalar("SELECT event_id FROM security_events ORDER BY event_seq DESC LIMIT 1")!;
+        var local = peers.Receive(a.Make("net.connect", r.Clock.Now, conn, causationId: localId).Message);
+        Expect(local.OrderUncertain, "A peer event caused by a local journal event within the peer's uncertainty is order-uncertain");
+
+        // Offline for 10 minutes: buffered events reach this device late and are marked delayed.
+        var offline = new List<PeerMessage>();
+        for (int i = 0; i < 3; i++) { offline.Add(b.Make("net.connect", r.Clock.Now, conn).Message); r.Clock.Now += 200_000; }
+        var delayed = offline.Select(peers.Receive).ToList();
+        var summary = r.Store.PeerSummaries().Single(x => (string)x[0]! == "peer-b");
+        Expect(delayed.All(x => x.Accepted && x.LateReason == "delayed") && (long)summary[5]! == -90_000,
+            "Events buffered by an offline peer are kept, marked late (delayed), and do not move the clock estimate");
     }
 }
 

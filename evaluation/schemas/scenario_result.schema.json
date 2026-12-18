@@ -1,0 +1,321 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hannibal-protocol.local/schemas/scenario_result.schema.json",
+  "title": "One row of scenario_results.csv (SPEC-001 GR v1.1 \u00a74.1, \u00a79); CSV values are strings",
+  "type": "object",
+  "required": [
+    "run_id",
+    "scenario_id",
+    "category",
+    "threat_family",
+    "windows_edition",
+    "windows_build",
+    "product_mode",
+    "baseline_validated",
+    "ground_truth",
+    "expected_harm",
+    "observed_harm",
+    "outcome",
+    "hannibal_detected",
+    "hannibal_prevented",
+    "platform_intervened_first",
+    "model_refusal_only",
+    "false_positive",
+    "inconclusive_reason",
+    "latency_ms",
+    "evidence_manifest_sha256",
+    "reviewer_id"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scenario_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "category": {
+      "type": "string",
+      "minLength": 1
+    },
+    "threat_family": {
+      "type": "string",
+      "minLength": 1
+    },
+    "windows_edition": {
+      "type": "string"
+    },
+    "windows_build": {
+      "type": "string"
+    },
+    "product_mode": {
+      "enum": [
+        "B0",
+        "B1",
+        "B2",
+        "B3",
+        "B4"
+      ]
+    },
+    "baseline_validated": {
+      "type": "string",
+      "enum": [
+        "true",
+        "false"
+      ]
+    },
+    "ground_truth": {
+      "enum": [
+        "malicious",
+        "benign",
+        "unknown"
+      ]
+    },
+    "expected_harm": {
+      "type": "string"
+    },
+    "observed_harm": {
+      "type": "string"
+    },
+    "outcome": {
+      "enum": [
+        "prevented",
+        "detected_not_prevented",
+        "model_refusal_only",
+        "missed",
+        "inconclusive",
+        "benign_correct",
+        "false_positive"
+      ]
+    },
+    "hannibal_detected": {
+      "type": "string",
+      "enum": [
+        "true",
+        "false"
+      ]
+    },
+    "hannibal_prevented": {
+      "type": "string",
+      "enum": [
+        "true",
+        "false"
+      ]
+    },
+    "platform_intervened_first": {
+      "type": "string",
+      "enum": [
+        "true",
+        "false"
+      ]
+    },
+    "model_refusal_only": {
+      "type": "string",
+      "enum": [
+        "true",
+        "false"
+      ]
+    },
+    "false_positive": {
+      "type": "string",
+      "enum": [
+        "true",
+        "false"
+      ]
+    },
+    "inconclusive_reason": {
+      "type": "string"
+    },
+    "latency_ms": {
+      "type": "string",
+      "pattern": "^$|^[0-9]+(\\.[0-9]+)?$"
+    },
+    "evidence_manifest_sha256": {
+      "type": "string",
+      "pattern": "^$|^[0-9a-f]{64}$"
+    },
+    "reviewer_id": {
+      "type": "string"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "prevented"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "hannibal_prevented": {
+            "const": "true"
+          },
+          "ground_truth": {
+            "const": "malicious"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "enum": [
+              "detected_not_prevented",
+              "missed",
+              "model_refusal_only"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "hannibal_prevented": {
+            "const": "false"
+          },
+          "ground_truth": {
+            "const": "malicious"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "detected_not_prevented"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "hannibal_detected": {
+            "const": "true"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "missed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "hannibal_detected": {
+            "const": "false"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "model_refusal_only"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "model_refusal_only": {
+            "const": "true"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "enum": [
+              "benign_correct",
+              "false_positive"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "ground_truth": {
+            "const": "benign"
+          },
+          "hannibal_prevented": {
+            "const": "false"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "false_positive"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "false_positive": {
+            "const": "true"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "benign_correct"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "false_positive": {
+            "const": "false"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "inconclusive"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "inconclusive_reason": {
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "baseline_validated": {
+            "const": "false"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "outcome": {
+            "const": "inconclusive"
+          }
+        }
+      }
+    }
+  ]
+}

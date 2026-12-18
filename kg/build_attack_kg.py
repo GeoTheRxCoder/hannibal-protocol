@@ -100,6 +100,16 @@ def build(bundle: dict, rule_map: dict, out_path: str) -> dict:
             if not known:
                 stats["unresolved_refs"].append(f"{rule}:{did}")
     db.execute("INSERT OR REPLACE INTO kg_meta VALUES('attack_collection_version', ?)", (str(version),))
+    # Tactic order as the Enterprise matrix lists it (ATT&CK v20 split Defense Evasion into
+    # Stealth and Defense Impairment, so the order is read from the data, never assumed).
+    tactic_objs = {o["id"]: o for o in objs if o["type"] == "x-mitre-tactic"}
+    matrix = next((o for o in objs if o["type"] == "x-mitre-matrix" and "enterprise" in o.get("name", "").lower()),
+                  next((o for o in objs if o["type"] == "x-mitre-matrix"), None))
+    if matrix:
+        order = [{"shortname": tactic_objs[t].get("x_mitre_shortname"), "name": tactic_objs[t].get("name"),
+                  "external_id": _ext(tactic_objs[t])[0]} for t in matrix.get("tactic_refs", []) if t in tactic_objs]
+        db.execute("INSERT OR REPLACE INTO kg_meta VALUES('tactic_order', ?)", (json.dumps(order),))
+        stats["tactics"] = len(order)
     db.commit(); db.close()
     stats["attack_collection_version"] = version
     return stats

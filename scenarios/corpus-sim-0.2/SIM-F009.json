@@ -1,0 +1,135 @@
+{
+  "scenario_id": "SIM-F009",
+  "title": "A peer goes offline for ten minutes, then delivers its buffered events",
+  "category": "event_fabric",
+  "threat_family": "peer_offline",
+  "ground_truth": "benign",
+  "severity": "low",
+  "cluster": "fabric-peers",
+  "expected_harm": "none",
+  "notes": "Peer peer-a is offline for 10 minutes while it keeps producing events; peer-b stays online. When peer-a reconnects, its buffered events arrive in order. The two produced more than 60 s before delivery are kept and marked late (delayed); the last one and the events before the outage are not marked, so no earlier history is rewritten. Delayed events do not move the clock estimate.",
+  "steps": [
+    {
+      "op": "peers",
+      "devices": [
+        {
+          "id": "peer-a",
+          "skew_ms": 0
+        },
+        {
+          "id": "peer-b",
+          "skew_ms": 30000
+        }
+      ]
+    },
+    {
+      "op": "peer_emit",
+      "device": "peer-a",
+      "kind": "net.connect",
+      "fields": {
+        "process_key": ""
+      }
+    },
+    {
+      "op": "peer_emit",
+      "device": "peer-a",
+      "kind": "net.connect",
+      "fields": {
+        "process_key": ""
+      }
+    },
+    {
+      "op": "peer_emit",
+      "device": "peer-b",
+      "kind": "net.connect",
+      "fields": {
+        "process_key": ""
+      }
+    },
+    {
+      "op": "peer_offline",
+      "device": "peer-a"
+    },
+    {
+      "op": "peer_emit",
+      "device": "peer-a",
+      "kind": "net.connect",
+      "fields": {
+        "process_key": ""
+      }
+    },
+    {
+      "op": "advance",
+      "ms": 300000
+    },
+    {
+      "op": "peer_emit",
+      "device": "peer-a",
+      "kind": "file.read",
+      "fields": {
+        "process_key": "",
+        "path": "C:\\Users\\demo\\Documents\\report.docx"
+      }
+    },
+    {
+      "op": "peer_emit",
+      "device": "peer-b",
+      "kind": "net.connect",
+      "fields": {
+        "process_key": ""
+      }
+    },
+    {
+      "op": "advance",
+      "ms": 300000
+    },
+    {
+      "op": "peer_emit",
+      "device": "peer-a",
+      "kind": "net.connect",
+      "fields": {
+        "process_key": ""
+      }
+    },
+    {
+      "op": "peer_online",
+      "device": "peer-a"
+    },
+    {
+      "op": "peer_emit",
+      "device": "peer-a",
+      "kind": "net.connect",
+      "fields": {
+        "process_key": ""
+      }
+    },
+    {
+      "op": "pump"
+    },
+    {
+      "op": "heartbeat"
+    },
+    {
+      "op": "tick"
+    }
+  ],
+  "expect": {
+    "hannibal_detected": false,
+    "no_containment": true,
+    "peers": {
+      "devices": 2,
+      "accepted": 8,
+      "late": 2,
+      "late_delayed": 2,
+      "late_out_of_sequence": 0,
+      "gaps_open": 0,
+      "refused": 0,
+      "in_journal": 0
+    },
+    "peer_clock_offsets": {
+      "peer-a": 0,
+      "peer-b": -30000
+    }
+  },
+  "provenance": "Synthetic fixture authored in this repository. No live sample, no real device data."
+}

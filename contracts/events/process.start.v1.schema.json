@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hannibal-protocol.local/contracts/events/process.start.v1.schema.json",
+  "title": "process.start payload, schema version 1",
+  "description": "A process started. Every field is either declared here or named x-... (an optional extension that consumers may ignore). Any other field is an unknown critical field and the event is rejected.",
+  "type": "object",
+  "maxProperties": 32,
+  "properties": {
+    "parent_key": {
+      "type": "string",
+      "maxLength": 512,
+      "description": "Identity key of the parent process; empty for a root process"
+    },
+    "image_name": {
+      "type": "string",
+      "maxLength": 260,
+      "description": "File name of the image"
+    },
+    "image_file_key": {
+      "type": "string",
+      "maxLength": 512,
+      "description": "File identity key of the image; empty when unresolved"
+    },
+    "image_sha256": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "SHA-256 of the image; empty when the probe failed",
+      "pattern": "^([0-9a-fA-F]{64})?$"
+    },
+    "signer_status": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "Signature status of the image as the collector reports it"
+    },
+    "account_sid": {
+      "type": "string",
+      "maxLength": 256,
+      "description": "Security identifier of the owning account"
+    },
+    "reported_ppid": {
+      "type": "string",
+      "maxLength": 16,
+      "description": "Parent process ID as the OS reported it (informational; pids are reused)"
+    },
+    "dedupe": {
+      "type": "string",
+      "maxLength": 256,
+      "description": "Collector hint that groups observations of one OS event"
+    }
+  },
+  "required": [
+    "parent_key",
+    "image_name",
+    "signer_status"
+  ],
+  "patternProperties": {
+    "^x-[a-z0-9][a-z0-9_.-]{0,61}$": {
+      "type": "string",
+      "maxLength": 2048
+    }
+  },
+  "additionalProperties": false
+}

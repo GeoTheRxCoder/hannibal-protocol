@@ -1,0 +1,58 @@
+{
+  "scenario_id": "SIM-U001",
+  "title": "Unsigned tool reads a decoy once (ambiguous: backup tool or reconnaissance)",
+  "category": "ambiguous",
+  "threat_family": "ambiguous_file_access",
+  "ground_truth": "unknown",
+  "severity": "low",
+  "cluster": "unknown-8000",
+  "expected_harm": "undetermined",
+  "steps": [
+    {
+      "op": "decoys",
+      "folders": [
+        "C:\\Users\\demo\\Documents"
+      ]
+    },
+    {
+      "op": "process",
+      "pid": 8000,
+      "parent": 0,
+      "image": "explorer.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "process",
+      "pid": 8001,
+      "parent": 8000,
+      "image": "portable_backup.exe",
+      "signer": "unsigned"
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-file",
+      "kind": "file.read",
+      "subject": "file|00c0ffee|decoy0",
+      "fields": {
+        "process_key": "$proc:8001",
+        "path": "$decoy:0"
+      }
+    },
+    {
+      "op": "pump"
+    },
+    {
+      "op": "heartbeat"
+    },
+    {
+      "op": "tick"
+    }
+  ],
+  "expect": {
+    "hannibal_detected": true,
+    "max_decision": "Alert",
+    "no_containment": true
+  },
+  "notes": "Ground truth is unknown by design: the result is reported separately and never forced into a class (spec \u00a73.3).",
+  "provenance": "Synthetic fixture authored in this repository. No live sample, no real device data."
+}

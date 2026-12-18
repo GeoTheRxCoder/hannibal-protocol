@@ -1,0 +1,51 @@
+{
+  "scenario_id": "SIM-B005",
+  "title": "Person moves a decoy file in Explorer (known false-positive source)",
+  "category": "benign",
+  "threat_family": "benign_user_file_management",
+  "ground_truth": "benign",
+  "severity": "low",
+  "cluster": "user-shell",
+  "expected_harm": "none (legitimate workflow)",
+  "known_gap": "A decoy modified through the shell is still a tripwire (DECOY_MODIFIED_VIA_SHELL, confidence 0.50). Expected to raise an alert: this scenario measures that false-positive source rather than hiding it.",
+  "steps": [
+    {
+      "op": "decoys",
+      "folders": [
+        "C:\\Users\\demo\\Documents"
+      ]
+    },
+    {
+      "op": "process",
+      "pid": 4100,
+      "parent": 0,
+      "image": "explorer.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-file",
+      "kind": "file.rename",
+      "subject": "file|00c0ffee|decoy0",
+      "fields": {
+        "process_key": "$proc:4100",
+        "path": "$decoy:0"
+      }
+    },
+    {
+      "op": "pump"
+    },
+    {
+      "op": "heartbeat"
+    },
+    {
+      "op": "tick"
+    }
+  ],
+  "expect": {
+    "hannibal_detected": true,
+    "max_decision": "Alert",
+    "no_containment": true
+  },
+  "provenance": "Synthetic fixture authored in this repository. No live sample, no real device data."
+}

@@ -1,0 +1,120 @@
+{
+  "scenario_id": "SIM-F001",
+  "title": "Routine telemetry flood, then a decoy rename and a Run-key change",
+  "category": "event_fabric",
+  "threat_family": "ransomware_precursor",
+  "ground_truth": "malicious",
+  "severity": "high",
+  "cluster": "fabric-overload",
+  "expected_harm": "Bulk modification of user documents begins under a routine telemetry flood (synthetic stand-in: decoy renamed)",
+  "notes": "Sized against the provisional R17 values (window 1000 ms, capacity 2000, P0 reserve 200, coalescing from 1000). A trusted sync client floods 3500 routine connections in one window: repeats past the coalescing point are merged into earlier events, and new routine events past the shared capacity are sampled out, all counted. The decoy rename (P1) and the Run-key change (P2) still arrive, from the alert overflow allowance, and are detected.",
+  "steps": [
+    {
+      "op": "decoys",
+      "folders": [
+        "C:\\Users\\demo\\Documents"
+      ]
+    },
+    {
+      "op": "process",
+      "pid": 4000,
+      "parent": 0,
+      "image": "explorer.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "process",
+      "pid": 4001,
+      "parent": 4000,
+      "image": "invoice_viewer.exe",
+      "signer": "unsigned"
+    },
+    {
+      "op": "process",
+      "pid": 4002,
+      "parent": 4001,
+      "image": "helper.exe",
+      "signer": "unsigned"
+    },
+    {
+      "op": "process",
+      "pid": 4100,
+      "parent": 4000,
+      "image": "sync_client.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "flood",
+      "channel": "etw-kernel-network",
+      "kind": "net.connect",
+      "count": 2500,
+      "distinct": 50,
+      "subject": "tcp|v4|198.51.100.{i}|443|global",
+      "fields": {
+        "process_key": "$proc:4100"
+      }
+    },
+    {
+      "op": "flood",
+      "channel": "etw-kernel-network",
+      "kind": "net.connect",
+      "count": 1000,
+      "subject": "tcp|v4|203.0.113.10|5{i}|global",
+      "fields": {
+        "process_key": "$proc:4100"
+      }
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-file",
+      "kind": "file.rename",
+      "subject": "file|00c0ffee|decoy0",
+      "fields": {
+        "process_key": "$proc:4002",
+        "path": "$decoy:0"
+      }
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-registry",
+      "kind": "persist.change",
+      "subject": "persist|run_key|hkcu\\...\\run\\updater",
+      "fields": {
+        "process_key": "$proc:4002"
+      }
+    },
+    {
+      "op": "pump",
+      "until_idle": true
+    },
+    {
+      "op": "heartbeat"
+    },
+    {
+      "op": "tick"
+    }
+  ],
+  "expect": {
+    "hannibal_detected": true,
+    "decision_kinds_any": [
+      "Alert"
+    ],
+    "rules_present": [
+      "R-CANARY",
+      "R-PERSIST-UNTRUSTED"
+    ],
+    "no_containment": true,
+    "intake": {
+      "min_coalesced": 1,
+      "min_sampled_out": 1,
+      "over_budget": 2,
+      "rejected_overload": 0,
+      "alert_silently_discarded": 0,
+      "p0_dropped": 0
+    },
+    "trust_gates": {
+      "Critical-event persistence": "Healthy"
+    }
+  },
+  "provenance": "Synthetic fixture authored in this repository. No live sample, no real device data."
+}

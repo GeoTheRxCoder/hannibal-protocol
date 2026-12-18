@@ -3,25 +3,64 @@ on: [push, pull_request]
 permissions: { contents: read }
 jobs:
   portable:
-    # Everything that is platform-neutral: core runtime, tests, drill, Python tools.
+    # Everything that is platform-neutral: core runtime, tests, drill, Python tools, evaluation.
     runs-on: ubuntu-24.04
+    env:
+      HANNIBAL_RUNS_DIR: ${{ github.workspace }}/runs
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: '10.0.x' }
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
-      - run: pip install -r ml/requirements.txt pytest cryptography
+      # cbor2 is test-only: it cross-checks the canonical CBOR test vectors (owner decisions v4).
+      - run: pip install -r ml/requirements.txt -r evaluation/requirements.txt pytest cryptography 'cbor2>=5.6,<7'
       - run: python -m pytest -q tests/python
       - run: dotnet run --project tests/Hannibal.Core.Tests -c Release
       - run: dotnet run --project tests/Hannibal.SmokeTests -c Release
       - run: dotnet run --project src/Hannibal.Simulator -c Release -- drill-out
       - run: dotnet build src/Hannibal.Windows -c Release   # type-checks the Windows layer
+      # SPEC-001 evaluation: registry document in sync, corpus valid, then a full sealed run.
+      # Engineering simulation evidence only; gate outputs are drafts.
+      - run: python -m evaluation registry-doc --check
+      - run: python -m evaluation validate --corpus scenarios/corpus-sim-0.1
+      - run: python -m evaluation validate --corpus scenarios/corpus-sim-0.2
+      - run: python -m evaluation run --no-suites --run-id ci-${{ github.run_id }}-${{ github.run_attempt }}
+      - run: python -m evaluation verify ci-${{ github.run_id }}-${{ github.run_attempt }}
+      # CSVSE (Method Addenda item 22; owner decisions R18-R20): every push checks that no scenario
+      # decision changed against the committed baseline, then runs channel ablation and the
+      # rollback drill. Engineering simulation evidence only.
+      - run: python -m evaluation csvse check ci-${{ github.run_id }}-${{ github.run_attempt }} --out runs/csvse/change_validation.json
+      # Corpus 0.2 (draft; slice B): corpus 0.1 unchanged plus event-fabric scenarios, checked against
+      # its own baseline. Default runs and the console stay on corpus 0.1.
+      - run: python -m evaluation run --no-suites --corpus scenarios/corpus-sim-0.2 --run-id ci-${{ github.run_id }}-${{ github.run_attempt }}-c02
+      - run: python -m evaluation verify ci-${{ github.run_id }}-${{ github.run_attempt }}-c02
+      - run: python -m evaluation csvse check ci-${{ github.run_id }}-${{ github.run_attempt }}-c02 --out runs/csvse/change_validation_corpus-sim-0.2.json
+      - run: python -m evaluation csvse ablate
+      - run: python -m evaluation csvse rollback-drill
       - uses: actions/upload-artifact@v4
         with: { name: drill-snapshot, path: drill-out/snapshot.json }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evaluation-run-linux
+          path: |
+            runs/ci-*/derived/
+            runs/ci-*/run_manifest.json
+            runs/ci-*/status.json
+            runs/ci-*/logs/
+            runs/csvse/change_validation.json
+            runs/csvse/change_validation_corpus-sim-0.2.json
+            runs/csvse/ablation/ablation_report.json
+            runs/csvse/ablation/logs/
+            runs/csvse/rollback-drill/*.json
+            runs/csvse/rollback-drill/logs/
+          if-no-files-found: warn
 
   windows:
-    # Builds the Windows-only projects (ETW collectors, services, WPF dashboard).
+    # Builds the Windows-only projects (ETW collectors, services, WPF dashboard) and
+    # exercises run-simulation.ps1 under Windows PowerShell 5.1.
+    # windows-2025 is Windows SERVER: its build record does not satisfy G0-C2 (Windows 11).
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v4
@@ -35,5 +74,26 @@ jobs:
       - run: dotnet build HannibalProtocol.sln -c Release
       - run: dotnet run --project tests/Hannibal.Core.Tests -c Release
       - run: pwsh deploy/publish.ps1
+      - name: Launcher (Windows PowerShell 5.1, as in docs/LOCAL_TEST_SIMULATION.md)
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\run-simulation.ps1 -NoSuites -NoConsole -Replays 1
+      - name: Show the Windows build record and the G0 draft (expect G0-C2 NOT_MET on Windows Server)
+        if: always()
+        shell: pwsh
+        run: |
+          $run = Get-ChildItem runs -Directory | Where-Object Name -like 'sim-*' | Select-Object -First 1
+          if (-not $run) { Write-Host 'no run directory'; exit 0 }
+          Get-Content (Join-Path $run.FullName 'windows_build.json')
+          .\.venv\Scripts\python.exe -m evaluation gate-draft $run.FullName --gate G0
       - uses: actions/upload-artifact@v4
         with: { name: hannibal-beta-unsigned-ci-build, path: artifacts/ }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evaluation-run-windows
+          path: |
+            runs/*/derived/
+            runs/*/run_manifest.json
+            runs/*/windows_build.json
+            runs/*/status.json
+            runs/*/logs/
+          if-no-files-found: warn

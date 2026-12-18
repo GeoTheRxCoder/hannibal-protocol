@@ -24,9 +24,11 @@ public sealed record ProcInfo(string Key, string? ParentKey, string RootKey, int
 ///   Sentry -> Reconnaissance -> ThreatDetection -> TacticalML ->
 ///   ThreatAnalysis -> Overwatch -> CounterOffensive (local countermeasures)
 ///
-/// Each journal entry is processed and its consumer offset advanced inside a
-/// single transaction. Only Overwatch decides; only the broker acts; in this
-/// beta the broker only simulates. "CounterOffensive" means local, reversible
+/// Each stage keeps its own consumer offset and processes each journal entry in
+/// its own transaction, under <see cref="AgentSupervisor"/> (Method Addenda item
+/// 4): a slow or failed stage holds back only the stages that need its output.
+/// Only Overwatch decides; only the broker acts; in this beta the broker only
+/// simulates. "CounterOffensive" means local, reversible
 /// countermeasures on this device - deception and the isolation ladder. There
 /// is no off-device action of any kind.
 /// </summary>
@@ -56,63 +58,219 @@ public sealed class CoreRuntime
     private readonly Dictionary<string, string> _targetPath = new(StringComparer.Ordinal);  // file key -> path
     private readonly Dictionary<string, (DecisionKind Kind, string Reason, string DecisionId)> _lastDecision = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Root, long Start), Window> _windows = new();
-    private readonly Dictionary<AgentId, long> _agentSeq = new();
-    private readonly HashSet<string> _touched = new(StringComparer.Ordinal);
+    private HashSet<string> _touched = new(StringComparer.Ordinal); // the decision stage's queue of incidents
+    private readonly AgentSupervisor _sup;
+    private bool _inDecisionStage;
+    private long _mlResumeFromMs = long.MinValue;
 
     public LoadedModel? Model { get; set; }
 
+    /// <param name="faults">Engineering-simulation fault injection for the B2 scenarios and tests. Null (no fault) everywhere else.</param>
     public CoreRuntime(HannibalStore store, TrustedIngestor ingestor, BundleIntake intake, BrokerClient broker,
-        ProtectedTargets protectedTargets, CoreOptions options, Func<long> clock)
+        ProtectedTargets protectedTargets, CoreOptions options, Func<long> clock, AgentFaultPlan? faults = null)
     {
         if (options.Mode != OperatingMode.Simulation)
             throw new NotSupportedException("Enforcing mode is not available in the beta. The broker has no effector.");
         _store = store; _ingestor = ingestor; _intake = intake; _broker = broker;
         _protected = protectedTargets; _opt = options; _clock = clock;
-        foreach (var a in Enum.GetValues<AgentId>()) _agentSeq[a] = 0;
         store.Audit.Append(clock(), "CORE_START", JsonSerializer.Serialize(new { mode = options.Mode.ToString(), options.DeviceId }));
+        _sup = new AgentSupervisor(store, faults, Consumer, clock());
     }
+
+    public AgentSupervisor Supervisor => _sup;
 
     // ---------------------------------------------------------------- pump --
 
-    /// <summary>Processes pending journal entries. Returns how many were consumed.</summary>
+    /// <summary>
+    /// Processes pending journal entries. Returns how many entries at least one stage processed.
+    ///
+    /// Each journal stage (Reconnaissance, ThreatDetection, TacticalML) reads from its own offset and handles each
+    /// entry in its own transaction; ThreatDetection and TacticalML never pass Reconnaissance. Entries are visited
+    /// in journal order, so with no fault the work order is the pre-B2 order. Then the decision stage evaluates the
+    /// incidents the round touched (Method Addenda item 4, <see cref="AgentSupervisor"/>).
+    ///
+    /// Degraded-security state (Method Addenda item 3): if the store refuses a write, the pipeline stops at that
+    /// entry, the failure is spooled and the state is degraded. Nothing is lost: the stage's offset did not advance,
+    /// so the entry is processed again once <see cref="CriticalPersistence.TryRecover"/> succeeds. While degraded,
+    /// Pump and Tick only try to recover. TacticalML applies an entry to its in-memory window only after the
+    /// entry's transaction has committed, so a store failure cannot count an entry twice.
+    /// </summary>
     public int Pump(int maxEvents = 500)
     {
         long now = _clock();
-        var entries = _store.ReadAfter(_store.GetOffset(Consumer), maxEvents);
-        foreach (var e in entries)
+        if (!_store.Critical.TryRecover(_store, now)) return 0;
+        try
         {
-            _store.Transact(() =>
-            {
-                Reconnaissance(e);
-                ThreatDetection(e, now);
-                TacticalMlAccumulate(e);
-                _store.SetOffset(Consumer, e.Seq, now);
-            });
-            foreach (var a in new[] { AgentId.Sentry, AgentId.Reconnaissance, AgentId.ThreatDetection, AgentId.TacticalML })
-                _agentSeq[a] = e.Seq;
+            _sup.RestartDue(now, Rebuild);
+            int consumed = RunJournalStages(now, Math.Min(maxEvents, AgentSupervisor.BatchPerRound));
+            RunDecisionStage(_touched.ToArray(), now);
+            _store.SetOffset(Consumer, _sup.CommonOffset(), now);
+            return consumed;
         }
-        Evaluate(_touched.ToArray(), now);
-        _touched.Clear();
-        return entries.Count;
+        catch (SqliteException ex) { Degrade(now, "pump", ex); return 0; }
+    }
+
+    private int RunJournalStages(long now, int max)
+    {
+        var stages = AgentSupervisor.JournalStages;
+        var offset = stages.ToDictionary(s => s, _sup.Offset);
+        var budget = new Dictionary<AgentStage, int>();
+        var entries = new SortedDictionary<long, JournalEntry>();
+        foreach (var s in stages)
+        {
+            if (!_sup.CanRun(s, now)) continue;
+            budget[s] = _sup.Budget(s, now, max);
+            foreach (var e in _store.ReadAfter(offset[s], budget[s])) entries[e.Seq] = e;
+        }
+        var taken = stages.ToDictionary(s => s, _ => 0);
+        var blocked = new HashSet<AgentStage>();
+        var progressed = new HashSet<long>();
+        foreach (var (seq, e) in entries)
+            foreach (var s in stages)
+            {
+                if (!budget.ContainsKey(s) || blocked.Contains(s) || offset[s] >= seq) continue;
+                if (taken[s] >= budget[s]) { blocked.Add(s); continue; }
+                // ThreatDetection and TacticalML read Reconnaissance's process tree: they never pass it.
+                if (s != AgentStage.Reconnaissance && offset[AgentStage.Reconnaissance] < seq) { blocked.Add(s); continue; }
+                try
+                {
+                    _sup.MaybeFault(s);
+                    Action? afterCommit = null;
+                    _store.Transact(() =>
+                    {
+                        afterCommit = s switch
+                        {
+                            AgentStage.Reconnaissance => Reconnaissance(e),
+                            AgentStage.ThreatDetection => ThreatDetection(e, now),
+                            _ => TacticalMlAccumulate(e),
+                        };
+                        _store.SetOffset(AgentSupervisor.OffsetName(s), seq, now);
+                    });
+                    afterCommit?.Invoke();
+                    offset[s] = seq;
+                    _sup.NoteProcessed(s);
+                    taken[s]++;
+                    progressed.Add(seq);
+                }
+                catch (Exception ex) when (ex is not SqliteException)
+                {
+                    _sup.Crashed(s, now, ex);
+                    blocked.Add(s);
+                }
+            }
+        return progressed.Count;
+    }
+
+    /// <summary>
+    /// The decision stage: ThreatAnalysis, then Overwatch, then CounterOffensive, one transaction per incident.
+    /// It alone may decide or ask the broker for a (simulated) action. If it cannot run, the incidents wait in its
+    /// queue: nothing is decided and nothing is dropped.
+    /// </summary>
+    private void RunDecisionStage(string[] incidentIds, long now)
+    {
+        const AgentStage s = AgentStage.Decision;
+        _sup.DecisionQueueLength = incidentIds.Length;
+        if (!_sup.CanRun(s, now))
+        {
+            _sup.NoteDecisionStall(now);
+            _touched = new HashSet<string>(incidentIds, StringComparer.Ordinal);
+            return;
+        }
+        _sup.CloseOutage(now);
+        int budget = _sup.Budget(s, now, int.MaxValue), done = 0;
+        foreach (var id in incidentIds)
+        {
+            if (done >= budget) break;
+            try
+            {
+                _sup.MaybeFault(s);
+                Evaluate(id, now);
+                done++;
+            }
+            catch (Exception ex) when (ex is not SqliteException)
+            {
+                _sup.Crashed(s, now, ex);
+                break;
+            }
+        }
+        // All done: a fresh, empty queue (as before B2). Otherwise the rest waits, in order.
+        _touched = done == incidentIds.Length
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : new HashSet<string>(incidentIds.Skip(done), StringComparer.Ordinal);
+        _sup.DecisionQueueLength = _touched.Count;
+    }
+
+    /// <summary>Recreates a restarted stage's in-memory state from durable state.</summary>
+    private void Rebuild(AgentStage s)
+    {
+        switch (s)
+        {
+            case AgentStage.Reconnaissance:
+                // The process tree, replayed from the journal up to the stage's offset (no store writes).
+                _procs.Clear();
+                long upTo = _sup.Offset(s), at = 0;
+                while (at < upTo)
+                {
+                    var batch = _store.ReadAfter(at, 2000);
+                    if (batch.Count == 0) break;
+                    foreach (var e in batch)
+                    {
+                        if (e.Seq > upTo) break;
+                        if (e.Kind == ObservationKinds.ProcessStart) ApplyProcessStart(e);
+                    }
+                    at = batch[^1].Seq;
+                }
+                break;
+            case AgentStage.TacticalML:
+                // A window that was open at the crash is not scored: counting restarts at the next window boundary.
+                _windows.Clear();
+                _mlResumeFromMs = (_clock() / 60_000 + 1) * 60_000;
+                break;
+            // ThreatDetection and the decision stage keep only caches of persisted rows (finding details,
+            // quarantine paths) and the incident queue, which a restart keeps.
+        }
+    }
+
+    private void Degrade(long now, string where, SqliteException ex) =>
+        _store.Critical.Fail(now, where, ex, "core_failure", new System.Text.Json.Nodes.JsonObject
+        {
+            ["offset"] = SafeOffset(), ["note"] = "pipeline stopped; work resumes from the journal offset after recovery",
+        });
+
+    private long? SafeOffset()
+    {
+        try { return _store.GetOffset(Consumer); } catch (SqliteException) { return null; }
     }
 
     /// <summary>Periodic duties: close ML windows, re-evaluate open incidents (TTL and staleness), health.</summary>
     public void Tick()
     {
         long now = _clock();
-        TacticalMlClose(now);
+        if (!_store.Critical.TryRecover(_store, now)) return;
+        try { TickCore(now); }
+        catch (SqliteException ex) { Degrade(now, "tick", ex); }
+    }
+
+    private void TickCore(long now)
+    {
+        _sup.RestartDue(now, Rebuild);
+        // TacticalML closes its windows only while it is running and keeping up; a faulted ML closes them later.
+        if (_sup.CanRun(AgentStage.TacticalML, now) && !_sup.FaultActive(AgentStage.TacticalML, now)) TacticalMlClose(now);
         _store.Db.Execute(Sql.ExpireContainment, now, now);
         _store.Db.Execute(Sql.ReopenUncontained, now);
         var open = _store.ListIncidents(200).Where(i => i.Status is "open" or "investigating" or "contained").Select(i => i.IncidentId).ToArray();
-        Evaluate(open.Concat(_touched).Distinct().ToArray(), now);
-        _touched.Clear();
+        RunDecisionStage(open.Concat(_touched).Distinct().ToArray(), now);
         AxisCoverage.Refresh(_store, _ingestor, _opt.DeviceId, now);
         bool telemetry = _ingestor.EssentialTelemetryHealthy(now);
+        long head = _store.JournalHead();
         foreach (var a in Enum.GetValues<AgentId>())
         {
+            var st = a == AgentId.Sentry ? null : _sup.Status(AgentFaultPlan.StageOf(a), now);
+            bool running = st is null || st.State == "healthy";
             string health = a switch
             {
                 AgentId.Sentry => telemetry ? "healthy" : "degraded",
+                _ when !running => "degraded",
                 AgentId.TacticalML => Model is null ? "degraded" : "healthy",
                 AgentId.Overwatch => _intake.PolicyVerified ? "healthy" : "degraded",
                 _ => "healthy"
@@ -120,18 +278,25 @@ public sealed class CoreRuntime
             string detail = a switch
             {
                 AgentId.Sentry => telemetry ? "Essential channels healthy" : "An essential capture channel is offline or losing events",
+                _ when !running => st!.Detail,
                 AgentId.TacticalML => Model is null ? "No signed model loaded; ranking unavailable" : Model.ShadowOnly ? "Shadow model: scores published, no weight" : "Signed model loaded; triage ranking only",
                 AgentId.Overwatch => _intake.PolicyVerified ? "Signed policy verified" : "No verified policy; new actions declined",
                 AgentId.CounterOffensive => "Local countermeasures only; all actions simulated",
                 _ => "Running"
             };
-            _store.Heartbeat(a.ToString(), now, _agentSeq[a], health, JsonSerializer.Serialize(new { detail }));
+            long lastSeq = st is null ? head
+                : st.Stage == AgentStage.Decision ? _sup.CommonOffset() : _sup.Offset(st.Stage);
+            _store.Heartbeat(a.ToString(), now, lastSeq, health, JsonSerializer.Serialize(new
+            {
+                detail, state = st?.State ?? (telemetry ? "healthy" : "degraded"), lag = st?.Lag ?? 0, restarts = st?.Restarts ?? 0,
+                stage = st?.Stage.ToString(),
+            }));
         }
     }
 
     // ------------------------------------------------------ Reconnaissance --
 
-    private void Reconnaissance(JournalEntry e)
+    private Action? Reconnaissance(JournalEntry e)
     {
         string dev = e.DeviceId;
         void Edge(string srcType, string srcKey, string rel, string dstType, string dstKey)
@@ -147,11 +312,7 @@ public sealed class CoreRuntime
             case ObservationKinds.ProcessStart:
             {
                 string parent = e.Field("parent_key");
-                string image = e.Field("image_name");
-                _procs.TryGetValue(parent, out var p);
-                bool newRoot = p is null || Launchers.Contains(p.ImageName);
-                _procs[e.SubjectKey] = new ProcInfo(e.SubjectKey, parent.Length > 0 ? parent : null,
-                    newRoot ? e.SubjectKey : p!.RootKey, newRoot ? 0 : p!.Depth + 1, image, e.Field("signer_status"));
+                ApplyProcessStart(e);
                 _store.UpsertNode(dev, "Process", e.SubjectKey, e.ObservedMs);
                 if (parent.Length > 0) Edge("Process", parent, "SPAWNED", "Process", e.SubjectKey);
                 string fileKey = e.Field("image_file_key"), sha = e.Field("image_sha256");
@@ -171,6 +332,17 @@ public sealed class CoreRuntime
                 Edge("Process", e.Field("process_key"), "PERSISTED_AS", "PersistenceEntry", e.SubjectKey);
                 break;
         }
+        return null;
+    }
+
+    /// <summary>Reconnaissance's process tree. Also replayed from the journal when the stage restarts.</summary>
+    private void ApplyProcessStart(JournalEntry e)
+    {
+        string parent = e.Field("parent_key");
+        _procs.TryGetValue(parent, out var p);
+        bool newRoot = p is null || Launchers.Contains(p.ImageName);
+        _procs[e.SubjectKey] = new ProcInfo(e.SubjectKey, parent.Length > 0 ? parent : null,
+            newRoot ? e.SubjectKey : p!.RootKey, newRoot ? 0 : p!.Depth + 1, e.Field("image_name"), e.Field("signer_status"));
     }
 
     /// <summary>
@@ -189,7 +361,7 @@ public sealed class CoreRuntime
 
     // ----------------------------------------------------- ThreatDetection --
 
-    private void ThreatDetection(JournalEntry e, long now)
+    private Action? ThreatDetection(JournalEntry e, long now)
     {
         string actor = e.Field("process_key");
         _procs.TryGetValue(actor, out var proc);
@@ -204,7 +376,6 @@ public sealed class CoreRuntime
                     "ThreatDetection/" + rule, e.ObservedMs, "verified", confidence, [e.RootEventId]))
                 _detail[id] = detail;
             _touched.Add(incident);
-            _agentSeq[AgentId.ThreatDetection] = e.Seq;
         }
 
         if (e.Kind is ObservationKinds.FileRead or ObservationKinds.FileWrite or ObservationKinds.FileRename
@@ -249,6 +420,7 @@ public sealed class CoreRuntime
         if (hasIncident && e.Kind == ObservationKinds.NetConnect)
             Finding("R-LINEAGE-EGRESS", "Behavior", e.SubjectKey, .85,
                 $"Outbound connection to {Explain.Untrusted(e.SubjectKey)} by a lineage under investigation");
+        return null;
     }
 
     // ---------------------------------------------------------- TacticalML --
@@ -260,27 +432,41 @@ public sealed class CoreRuntime
         public readonly HashSet<string> Roots = new(StringComparer.Ordinal);
     }
 
-    private void TacticalMlAccumulate(JournalEntry e)
+    /// <summary>
+    /// Store work runs inside the entry's transaction; the returned action updates the in-memory window and
+    /// runs only after that transaction has committed, so an entry that is processed again is not counted twice.
+    /// </summary>
+    private Action? TacticalMlAccumulate(JournalEntry e)
     {
+        if (e.ObservedMs < _mlResumeFromMs) return null;
         string actor = e.Kind == ObservationKinds.ProcessStart ? e.SubjectKey : e.Field("process_key");
-        if (actor.Length == 0) return;
+        if (actor.Length == 0) return null;
         var key = (RootOf(actor), e.ObservedMs / 60_000 * 60_000);
-        if (!_windows.TryGetValue(key, out var w)) _windows[key] = w = new Window();
-        if (w.Roots.Count < 64) w.Roots.Add(e.RootEventId);
-        switch (e.Kind)
+        int depth = -1;
+        bool newHash = false;
+        if (e.Kind == ObservationKinds.ProcessStart)
         {
-            case ObservationKinds.ProcessStart:
-                w.ProcessStarts++;
-                if (e.Field("signer_status") is "unsigned" or "invalid") w.Unsigned++;
-                if (_procs.TryGetValue(e.SubjectKey, out var p)) w.MaxDepth = Math.Max(w.MaxDepth, p.Depth);
-                string sha = e.Field("image_sha256");
-                if (Identity.IdentityKeys.IsSha256(sha) && _store.TouchHash(e.DeviceId, sha, e.ObservedMs) == e.ObservedMs)
-                    w.NewHashes++;
-                break;
-            case ObservationKinds.NetConnect: w.Connects++; w.Destinations.Add(e.SubjectKey); break;
-            case ObservationKinds.NetDenied when e.Field("blocked_by") == "os": w.OsDenied++; break; // Hannibal's own blocks are excluded
-            case ObservationKinds.PersistChange: w.Persist++; break;
+            if (_procs.TryGetValue(e.SubjectKey, out var p)) depth = p.Depth;
+            string sha = e.Field("image_sha256");
+            newHash = Identity.IdentityKeys.IsSha256(sha) && _store.TouchHash(e.DeviceId, sha, e.ObservedMs) == e.ObservedMs;
         }
+        return () =>
+        {
+            if (!_windows.TryGetValue(key, out var w)) _windows[key] = w = new Window();
+            if (w.Roots.Count < 64) w.Roots.Add(e.RootEventId);
+            switch (e.Kind)
+            {
+                case ObservationKinds.ProcessStart:
+                    w.ProcessStarts++;
+                    if (e.Field("signer_status") is "unsigned" or "invalid") w.Unsigned++;
+                    if (depth >= 0) w.MaxDepth = Math.Max(w.MaxDepth, depth);
+                    if (newHash) w.NewHashes++;
+                    break;
+                case ObservationKinds.NetConnect: w.Connects++; w.Destinations.Add(e.SubjectKey); break;
+                case ObservationKinds.NetDenied when e.Field("blocked_by") == "os": w.OsDenied++; break; // Hannibal's own blocks are excluded
+                case ObservationKinds.PersistChange: w.Persist++; break;
+            }
+        };
     }
 
     private void TacticalMlClose(long now)
@@ -320,22 +506,32 @@ public sealed class CoreRuntime
 
     // ------------------------------------- ThreatAnalysis + Overwatch + CM --
 
-    private void Evaluate(string[] incidentIds, long now)
+    private void Evaluate(string id, long now)
     {
-        foreach (var id in incidentIds)
+        var inc = _store.GetIncident(id);
+        if (inc is null) return;
+        long decisions = 0, requests = 0;
+        _inDecisionStage = true;
+        try
         {
-            var inc = _store.GetIncident(id);
-            if (inc is null) continue;
             _store.Transact(() =>
             {
+                decisions = 0; requests = 0;
                 var evidence = ThreatAnalysis(inc, now);
                 inc = _store.GetIncident(id)!;
                 var decision = OverwatchDecide(inc, evidence, now, out var decisionId, out bool isNew);
-                LocalCountermeasures(inc, decision, decisionId, now);
-                if (isNew) _agentSeq[AgentId.Overwatch] = _store.GetOffset(Consumer);
+                if (isNew) decisions++;
+                requests += LocalCountermeasures(inc, decision, decisionId, now);
             });
-            _agentSeq[AgentId.ThreatAnalysis] = _agentSeq[AgentId.CounterOffensive] = _store.GetOffset(Consumer);
         }
+        finally { _inDecisionStage = false; }
+        _sup.DecisionsMade += decisions;
+        _sup.BrokerRequests += requests;
+    }
+
+    private void RequireDecisionStage(string what)
+    {
+        if (!_inDecisionStage) throw new InvalidOperationException($"{what} runs only in the decision stage (Method Addenda item 4)");
     }
 
     private static string Rule(EvidenceRow e) => e.ProducerId[(e.ProducerId.IndexOf('/') + 1)..];
@@ -404,6 +600,7 @@ public sealed class CoreRuntime
     private PolicyDecision OverwatchDecide(IncidentRow inc, IReadOnlyList<EvidenceRow> evidence, long now,
         out string decisionId, out bool isNew)
     {
+        RequireDecisionStage("Overwatch");
         string kindName = inc.TargetKind ?? "Process";
         var kind = Enum.Parse<TargetKind>(kindName);
         string key = inc.TargetKey ?? inc.CorrelationKey;
@@ -464,8 +661,10 @@ public sealed class CoreRuntime
     }
 
     /// <summary>CounterOffensive agent, constrained to local, reversible, simulated countermeasures.</summary>
-    private void LocalCountermeasures(IncidentRow inc, PolicyDecision decision, string decisionId, long now)
+    /// <returns>The number of requests sent to the broker (0 or 1).</returns>
+    private int LocalCountermeasures(IncidentRow inc, PolicyDecision decision, string decisionId, long now)
     {
+        RequireDecisionStage("CounterOffensive");
         var cur = _store.GetLadder(inc.DeviceId, inc.CorrelationKey);
         var move = IsolationLadder.Next(
             cur is null ? null : new LadderState((IsolationRung)cur.Value.Rung, cur.Value.EnteredMs, cur.Value.ExpiresMs),
@@ -477,7 +676,7 @@ public sealed class CoreRuntime
 
         bool wantBlock = decision.Kind == DecisionKind.TemporaryNetworkBlock && move.State.Rung >= IsolationRung.EnvelopEgress;
         bool wantHold = decision.Kind == DecisionKind.Quarantine && move.State.Rung == IsolationRung.Hold;
-        if (!wantBlock && !wantHold) return;
+        if (!wantBlock && !wantHold) return 0;
 
         string idem = HannibalStore.StableId("idem", inc.IncidentId, decision.Kind.ToString(), decision.Target.IdentityKey);
         var args = new Dictionary<string, string>
@@ -497,7 +696,7 @@ public sealed class CoreRuntime
             args["path"] = _targetPath.GetValueOrDefault(decision.Target.IdentityKey, "");
             resp = _broker.Send(BrokerCommand.SimulateQuarantine, args);
         }
-        if (resp.Code == "IDEMPOTENT_REPLAY") return; // already recorded on an earlier evaluation
+        if (resp.Code == "IDEMPOTENT_REPLAY") return 1; // already recorded on an earlier evaluation
 
         string state = resp.Ok ? "executed" : "failed";
         _store.RecordContainment(resp.ActionId ?? Guid.NewGuid().ToString(), idem, decisionId, inc.DeviceId,
@@ -506,6 +705,7 @@ public sealed class CoreRuntime
         _store.Audit.Append(now, "VERIFY_EFFECT", JsonSerializer.Serialize(new
             { decisionId, broker_code = resp.Code, resp.ActionId, simulated = true, next = resp.Ok ? "REASSESS" : "ALERT" }));
         if (resp.Ok) _store.UpdateIncident(inc.IncidentId, "contained", inc.Severity, inc.Confidence, inc.ReasonJson, now);
+        return 1;
     }
 
     /// <summary>RECOVER: undo a simulated action by its restore token. Idempotent.</summary>

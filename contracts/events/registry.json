@@ -1,0 +1,98 @@
+{
+  "registry": "Hannibal Protocol event contract registry",
+  "version": 1,
+  "definition_source": "SPEC-001 Method Addenda, Event Serialization and Contract Validation; owner decisions R9 (docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v2.md) and v4",
+  "rule": "A registered (event_type, schema_version) is immutable: its schema file must keep the SHA-256 recorded here. A change is a new schema_version with its own file and entry. Retired versions stay listed.",
+  "signing": "Not signed yet. Signed registry releases through the governed update pipeline are not built (docs/EVENT_FABRIC_V08.md).",
+  "envelope": {
+    "schema_version": 1,
+    "schema": "envelope.v1.schema.json",
+    "sha256": "c3b8e2c3e84ba8fbe234a07b7301a35e5e22dbdc3eea0131d53a947d56abc7c3"
+  },
+  "contracts": [
+    {
+      "event_type": "process.start",
+      "schema_version": 1,
+      "schema": "process.start.v1.schema.json",
+      "sha256": "58f06fac1cbc2e38f8653ccafb2850c51a5fea69fadd7ae67a3bb7ae5d291cab",
+      "retired": false
+    },
+    {
+      "event_type": "process.stop",
+      "schema_version": 1,
+      "schema": "process.stop.v1.schema.json",
+      "sha256": "26fa923839baf3daad41f4fc5abc2c9609c7896308a84776579384619b0c1fbe",
+      "retired": false
+    },
+    {
+      "event_type": "net.connect",
+      "schema_version": 1,
+      "schema": "net.connect.v1.schema.json",
+      "sha256": "fe7f7d04f01a179710f90970cdca67d8214580e8100534b6c11452f43f3fda98",
+      "retired": false
+    },
+    {
+      "event_type": "net.denied",
+      "schema_version": 1,
+      "schema": "net.denied.v1.schema.json",
+      "sha256": "eb7ef9c181d94abe6f8910347ddf4dc65258fe512c598ff0ddf9a67a2851aa52",
+      "retired": false
+    },
+    {
+      "event_type": "file.read",
+      "schema_version": 1,
+      "schema": "file.read.v1.schema.json",
+      "sha256": "471ae7e9bc35d57336a7653a9689783fd190255873aa8106ec0dc99cf86bb83e",
+      "retired": false
+    },
+    {
+      "event_type": "file.write",
+      "schema_version": 1,
+      "schema": "file.write.v1.schema.json",
+      "sha256": "b53e2a93c2514a0d75bdedb851a6e65f2101732eac8b09d05c8a654725752e2d",
+      "retired": false
+    },
+    {
+      "event_type": "file.rename",
+      "schema_version": 1,
+      "schema": "file.rename.v1.schema.json",
+      "sha256": "578e8ce8e06955d937a16d78d6207ee396b395fdfd6ce171f81fcffff0be1310",
+      "retired": false
+    },
+    {
+      "event_type": "file.delete",
+      "schema_version": 1,
+      "schema": "file.delete.v1.schema.json",
+      "sha256": "052a44643155f802b39a46573d0606412b54cba9319261fe1b217862cd0cb8ea",
+      "retired": false
+    },
+    {
+      "event_type": "file.hash",
+      "schema_version": 1,
+      "schema": "file.hash.v1.schema.json",
+      "sha256": "21b655d7987e69daf887e11ee81d3e1e00f2809834208be3dbd29c8141b54689",
+      "retired": false
+    },
+    {
+      "event_type": "persist.change",
+      "schema_version": 1,
+      "schema": "persist.change.v1.schema.json",
+      "sha256": "c20bfb330b31aa274faa78ffae1d9517cde29ac1c5ba5d246156f7863ef2168b",
+      "retired": false
+    },
+    {
+      "event_type": "decoy.touch",
+      "schema_version": 1,
+      "schema": "decoy.touch.v1.schema.json",
+      "sha256": "d507ff814f56aa904347706d179c1f26573b94dcf3d1e336b812f02d969ed36b",
+      "retired": false
+    },
+    {
+      "event_type": "trust.boundary_violation",
+      "schema_version": 1,
+      "schema": "trust.boundary_violation.v1.schema.json",
+      "sha256": "e2d67f6ffd89a405bcc52468f73491189e2f84aee6f92eddb0e8c225ea57b7b7",
+      "retired": false
+    }
+  ]
+}

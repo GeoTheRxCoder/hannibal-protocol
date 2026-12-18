@@ -65,19 +65,23 @@ public sealed class Rig : IDisposable
     public CoreRuntime Runtime;
     public readonly Dictionary<string, ObservationSigner> Collectors = new();
     public bool BrokerOnline = true;
+    /// <summary>Engineering-simulation fault injection (slice B2); null unless a test or scenario passes one.</summary>
+    public readonly AgentFaultPlan? Faults;
 
-    public Rig(bool calibrationAttested = true, bool loadPolicy = true, string? dir = null, long startMs = 1_900_000_000_000L)
+    public Rig(bool calibrationAttested = true, bool loadPolicy = true, string? dir = null, long startMs = 1_900_000_000_000L,
+        Hannibal.Contracts.Events.AdmissionSettings? admission = null, AgentFaultPlan? faults = null)
     {
+        Faults = faults;
         Clock = new FakeClock(startMs);
         Dir = dir ?? Path.Combine(Path.GetTempPath(), "hannibal-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Dir);
         var trust = Signer.Root();
         Store = HannibalStore.Open(Path.Combine(Dir, "core.db"));
-        Ingestor = new TrustedIngestor(Store, Device, Clock.Read);
+        Ingestor = new TrustedIngestor(Store, Device, Clock.Read, admission);
         Intake = new BundleIntake(Store, trust, Clock.Read);
         Broker = NewBroker();
         var client = new BrokerClient(SessionKey, f => BrokerOnline ? Broker.Handle(f) : null, Clock.Read);
-        Runtime = new CoreRuntime(Store, Ingestor, Intake, client, new ProtectedTargets(), new CoreOptions(Device), Clock.Read);
+        Runtime = new CoreRuntime(Store, Ingestor, Intake, client, new ProtectedTargets(), new CoreOptions(Device), Clock.Read, faults);
 
         foreach (var ch in new[] { CaptureChannels.EtwKernelProcess, CaptureChannels.EtwKernelNetwork, CaptureChannels.EtwKernelFile,
                      CaptureChannels.EtwKernelRegistry, CaptureChannels.Sysmon, CaptureChannels.HashProbe })
@@ -132,6 +136,13 @@ public sealed class Rig : IDisposable
         Ingestor.Ingest(Collectors[channel].Make(kind, subject, atMs ?? Clock.Now, fields));
 
     public void HeartbeatAll() { foreach (var c in Collectors.Values) Ingestor.Heartbeat(c.CollectorId, 0); }
+
+    /// <summary>Heartbeats every collector except the one on <paramref name="exceptChannel"/> (channel ablation).</summary>
+    public void HeartbeatAll(string? exceptChannel)
+    {
+        foreach (var (channel, c) in Collectors)
+            if (channel != exceptChannel) Ingestor.Heartbeat(c.CollectorId, 0);
+    }
 
     public static string Proc(int pid) => $"proc|boot-1|{pid}|{133_000_000_000_000_000L + pid}|vol1-{pid:x8}";
 

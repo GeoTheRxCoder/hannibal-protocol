@@ -10,6 +10,7 @@ public static class Sql
     public const string EventSeqById = "SELECT event_seq FROM security_events WHERE event_id=?";
     public const string InsertEvent = "INSERT INTO security_events(event_id,schema_version,device_id,source_agent,event_type,observed_ms,ingested_ms,correlation_id,subject_key,privacy_class,payload_json) VALUES(?,1,?,'Sentry',?,?,?,?,?,'local_only',?)";
     public const string InsertEventRoot = "INSERT INTO event_roots(event_seq,root_event_id,capture_channel,collector_id) VALUES(?,?,?,?)";
+    public const string JournalHead = "SELECT COALESCE(MAX(event_seq),0) FROM security_events";
     public const string ReadEventsAfter = "SELECT e.event_seq,e.event_id,e.device_id,e.event_type,e.observed_ms,e.subject_key,e.payload_json,r.root_event_id,r.capture_channel,r.collector_id FROM security_events e JOIN event_roots r ON r.event_seq=e.event_seq WHERE e.event_seq>? ORDER BY e.event_seq LIMIT ?";
     public const string GetOffset = "SELECT last_event_seq FROM consumer_offsets WHERE consumer_name=?";
     public const string UpsertOffset = "INSERT INTO consumer_offsets(consumer_name,last_event_seq,updated_ms) VALUES(?,?,?) ON CONFLICT(consumer_name) DO UPDATE SET last_event_seq=excluded.last_event_seq, updated_ms=excluded.updated_ms WHERE excluded.last_event_seq>=consumer_offsets.last_event_seq";
@@ -74,4 +75,43 @@ public static class Sql
     public const string InsertBaseline = "INSERT OR IGNORE INTO baseline_state(device_id,baseline_started_ms) VALUES(?,?)";
     public const string GetBaseline = "SELECT baseline_started_ms FROM baseline_state WHERE device_id=?";
     public const string InsertFeatureWindow = "INSERT OR IGNORE INTO feature_windows(feature_window_id,device_id,process_key,started_ms,ended_ms,feature_schema,feature_json,coverage,model_id,anomaly_ratio) VALUES(?,?,?,?,?,?,?,?,NULL,?)";
+
+    // ---- Event fabric (db/004_event_fabric.sql) ----
+    public const string EnsureDeviceSequence = "INSERT OR IGNORE INTO device_sequences(device_id,last_seq) VALUES(?,0)";
+    public const string BumpDeviceSequence = "UPDATE device_sequences SET last_seq=last_seq+1 WHERE device_id=?";
+    public const string GetDeviceSequence = "SELECT last_seq FROM device_sequences WHERE device_id=?";
+    public const string FindProcessStart = "SELECT e.event_id,v.trace_id FROM security_events e LEFT JOIN event_envelopes v ON v.event_seq=e.event_seq WHERE e.event_type='process.start' AND e.device_id=? AND e.subject_key=? ORDER BY e.event_seq LIMIT 1";
+    public const string InsertEnvelope = "INSERT OR IGNORE INTO event_envelopes(event_seq,device_seq,producer_id,trace_id,causation_id,correlation_id,idempotency_key,schema_version,priority_class,collection_ms,envelope_sha256) VALUES(?,?,?,?,?,?,?,?,?,?,?)";
+    public const string AddCoalesced = "UPDATE event_envelopes SET coalesced_count=coalesced_count+? WHERE event_seq=?";
+    public const string InsertTrustBoundary = "INSERT INTO trust_boundary_events(record_id,device_id,device_seq,window_start_ms,recorded_ms,code,collector_id,claimed_channel,claimed_kind,claimed_device,detail,count,merged,envelope_sha256) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
+    public const string FindMergedTrustBoundary = "SELECT record_id,device_seq,count,recorded_ms FROM trust_boundary_events WHERE window_start_ms=? AND collector_id=? AND code=? AND merged=1 LIMIT 1";
+    public const string UpdateMergedTrustBoundary = "UPDATE trust_boundary_events SET count=?, envelope_sha256=? WHERE record_id=? AND merged=1";
+    public const string BumpIntakeAdmitted = "INSERT INTO intake_counters(window_start_ms,priority_class,admitted) VALUES(?,?,?) ON CONFLICT(window_start_ms,priority_class) DO UPDATE SET admitted=admitted+excluded.admitted";
+    public const string BumpIntakeCoalesced = "INSERT INTO intake_counters(window_start_ms,priority_class,coalesced) VALUES(?,?,?) ON CONFLICT(window_start_ms,priority_class) DO UPDATE SET coalesced=coalesced+excluded.coalesced";
+    public const string BumpIntakeSampled = "INSERT INTO intake_counters(window_start_ms,priority_class,sampled_out) VALUES(?,?,?) ON CONFLICT(window_start_ms,priority_class) DO UPDATE SET sampled_out=sampled_out+excluded.sampled_out";
+    public const string BumpIntakeOverBudget = "INSERT INTO intake_counters(window_start_ms,priority_class,over_budget) VALUES(?,?,?) ON CONFLICT(window_start_ms,priority_class) DO UPDATE SET over_budget=over_budget+excluded.over_budget";
+    public const string BumpIntakeRejected = "INSERT INTO intake_counters(window_start_ms,priority_class,rejected_overload) VALUES(?,?,?) ON CONFLICT(window_start_ms,priority_class) DO UPDATE SET rejected_overload=rejected_overload+excluded.rejected_overload";
+    public const string BumpIntakeMerged = "INSERT INTO intake_counters(window_start_ms,priority_class,merged_records) VALUES(?,?,?) ON CONFLICT(window_start_ms,priority_class) DO UPDATE SET merged_records=merged_records+excluded.merged_records";
+    public const string IntakeTotals = "SELECT priority_class,SUM(admitted),SUM(coalesced),SUM(sampled_out),SUM(over_budget),SUM(rejected_overload),SUM(merged_records) FROM intake_counters GROUP BY priority_class ORDER BY priority_class";
+    public const string TrustBoundaryTotals = "SELECT COUNT(*),SUM(count),SUM(merged) FROM trust_boundary_events";
+    public const string ListTrustBoundary = "SELECT record_id,device_seq,recorded_ms,code,collector_id,claimed_channel,claimed_kind,claimed_device,detail,count,merged,envelope_sha256 FROM trust_boundary_events ORDER BY record_seq LIMIT ?";
+    public const string ListEnvelopes = "SELECT e.event_seq,e.event_id,e.event_type,e.device_id,e.observed_ms,e.subject_key,e.payload_json,v.device_seq,v.producer_id,v.trace_id,v.causation_id,v.correlation_id,v.idempotency_key,v.schema_version,v.priority_class,v.collection_ms,v.coalesced_count,v.envelope_sha256 FROM security_events e JOIN event_envelopes v ON v.event_seq=e.event_seq ORDER BY e.event_seq LIMIT ?";
+    // Peer devices, record only (slice B2, Method Addenda item 8). No agent stage reads these tables.
+    public const string InsertPeerDevice = "INSERT INTO peer_devices(device_id,registered_ms,key_label) VALUES(?,?,'simulation') ON CONFLICT(device_id) DO NOTHING";
+    public const string PeerSeqExists = "SELECT 1 FROM peer_events WHERE device_id=? AND device_seq=?";
+    public const string PeerKeyHolder = "SELECT device_id,device_seq FROM peer_events WHERE idempotency_key=?";
+    public const string PeerHighestSeq = "SELECT COALESCE(MAX(device_seq),0) FROM peer_events WHERE device_id=?";
+    public const string PeerClockWindow = "SELECT collection_ms-event_time_ms FROM peer_events WHERE device_id=? AND late=0 ORDER BY received_order DESC LIMIT ?";
+    public const string PeerNextOrder = "SELECT COALESCE(MAX(received_order),0)+1 FROM peer_events";
+    public const string PeerEventTime = "SELECT device_id,event_time_ms,clock_offset_ms,uncertainty_ms FROM peer_events WHERE event_id=? ORDER BY received_order LIMIT 1";
+    public const string LocalEventTime = "SELECT device_id,observed_ms FROM security_events WHERE event_id=?";
+    public const string InsertPeerEvent = "INSERT INTO peer_events(device_id,device_seq,event_id,event_type,producer_id,trace_id,causation_id,correlation_id,idempotency_key,event_time_ms,collection_ms,received_order,priority_class,late,late_reason,order_uncertain,clock_offset_ms,uncertainty_ms,payload_json,envelope_sha256) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
+    public const string InsertPeerGap = "INSERT INTO peer_gaps(device_id,from_seq,to_seq,opened_ms,deadline_ms,status) VALUES(?,?,?,?,?,'open')";
+    public const string PeerGapFor = "SELECT gap_id,status FROM peer_gaps WHERE device_id=? AND from_seq<=? AND to_seq>=? LIMIT 1";
+    public const string FillPeerGap = "UPDATE peer_gaps SET filled=filled+1, status=CASE WHEN filled+1>=to_seq-from_seq+1 THEN 'reconciled' ELSE status END, closed_ms=CASE WHEN filled+1>=to_seq-from_seq+1 THEN ? ELSE closed_ms END WHERE gap_id=? AND status='open'";
+    public const string FillPeerGapLate = "UPDATE peer_gaps SET filled_late=filled_late+1 WHERE gap_id=?";
+    public const string ExpirePeerGaps = "UPDATE peer_gaps SET status='unreconciled', closed_ms=? WHERE status='open' AND deadline_ms<?";
+    public const string ListPeerEvents = "SELECT received_order,device_id,device_seq,event_id,event_type,producer_id,trace_id,causation_id,correlation_id,idempotency_key,event_time_ms,collection_ms,priority_class,late,late_reason,order_uncertain,clock_offset_ms,uncertainty_ms,payload_json,envelope_sha256 FROM peer_events ORDER BY received_order LIMIT ?";
+    public const string ListPeerGaps = "SELECT gap_id,device_id,from_seq,to_seq,opened_ms,deadline_ms,status,filled,filled_late,closed_ms FROM peer_gaps ORDER BY gap_id";
+    public const string PeerSummaries = "SELECT d.device_id,(SELECT COUNT(*) FROM peer_events e WHERE e.device_id=d.device_id),(SELECT COUNT(*) FROM peer_events e WHERE e.device_id=d.device_id AND e.late=1),(SELECT COUNT(*) FROM peer_events e WHERE e.device_id=d.device_id AND e.order_uncertain=1),(SELECT COALESCE(MAX(device_seq),0) FROM peer_events e WHERE e.device_id=d.device_id),(SELECT clock_offset_ms FROM peer_events e WHERE e.device_id=d.device_id ORDER BY e.received_order DESC LIMIT 1),(SELECT uncertainty_ms FROM peer_events e WHERE e.device_id=d.device_id ORDER BY e.received_order DESC LIMIT 1),(SELECT COALESCE(SUM(t.count),0) FROM trust_boundary_events t WHERE t.collector_id='peer:'||d.device_id AND t.code='PEER_DUPLICATE'),(SELECT COALESCE(SUM(t.count),0) FROM trust_boundary_events t WHERE t.collector_id='peer:'||d.device_id),(SELECT COUNT(*) FROM peer_gaps g WHERE g.device_id=d.device_id AND g.status='open'),(SELECT COUNT(*) FROM peer_gaps g WHERE g.device_id=d.device_id AND g.status='reconciled'),(SELECT COUNT(*) FROM peer_gaps g WHERE g.device_id=d.device_id AND g.status='unreconciled') FROM peer_devices d ORDER BY d.device_id";
 }

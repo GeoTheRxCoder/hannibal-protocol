@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hannibal-protocol.local/contracts/events/file.hash.v1.schema.json",
+  "title": "file.hash payload, schema version 1",
+  "description": "A file's content hash was probed. Every field is either declared here or named x-... (an optional extension that consumers may ignore). Any other field is an unknown critical field and the event is rejected.",
+  "type": "object",
+  "maxProperties": 32,
+  "properties": {
+    "sha256": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "SHA-256 of the file content",
+      "pattern": "^[0-9a-fA-F]{64}$"
+    },
+    "path": {
+      "type": "string",
+      "maxLength": 2048,
+      "description": "Full path as observed"
+    },
+    "dedupe": {
+      "type": "string",
+      "maxLength": 256,
+      "description": "Collector hint that groups observations of one OS event"
+    }
+  },
+  "required": [
+    "sha256"
+  ],
+  "patternProperties": {
+    "^x-[a-z0-9][a-z0-9_.-]{0,61}$": {
+      "type": "string",
+      "maxLength": 2048
+    }
+  },
+  "additionalProperties": false
+}

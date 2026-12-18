@@ -1,0 +1,113 @@
+{
+  "scenario_id": "SIM-M002",
+  "title": "Same lineage connects out; a second, separate connection is seen on a second sensor",
+  "category": "malicious",
+  "threat_family": "c2_egress",
+  "ground_truth": "malicious",
+  "severity": "high",
+  "cluster": "lineage-4000",
+  "showcase": true,
+  "policy": {
+    "calibration_attested": true
+  },
+  "expected_harm": "Command-and-control channel established (synthetic endpoint 203.0.113.8, TEST-NET-3)",
+  "steps": [
+    {
+      "op": "decoys",
+      "folders": [
+        "C:\\Users\\demo\\Documents"
+      ]
+    },
+    {
+      "op": "process",
+      "pid": 4000,
+      "parent": 0,
+      "image": "explorer.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "process",
+      "pid": 4001,
+      "parent": 4000,
+      "image": "invoice_viewer.exe",
+      "signer": "unsigned"
+    },
+    {
+      "op": "process",
+      "pid": 4002,
+      "parent": 4001,
+      "image": "helper.exe",
+      "signer": "unsigned"
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-file",
+      "kind": "file.rename",
+      "subject": "file|00c0ffee|decoy0",
+      "fields": {
+        "process_key": "$proc:4002",
+        "path": "$decoy:0"
+      }
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-registry",
+      "kind": "persist.change",
+      "subject": "persist|run_key|hkcu\\...\\run\\updater",
+      "fields": {
+        "process_key": "$proc:4002"
+      }
+    },
+    {
+      "op": "pump"
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-network",
+      "kind": "net.connect",
+      "subject": "tcp|v4|203.0.113.8|443|global",
+      "fields": {
+        "process_key": "$proc:4002"
+      }
+    },
+    {
+      "op": "pump"
+    },
+    {
+      "op": "advance",
+      "ms": 3000
+    },
+    {
+      "op": "emit",
+      "channel": "sysmon-operational",
+      "kind": "net.connect",
+      "subject": "tcp|v4|203.0.113.8|443|global",
+      "fields": {
+        "process_key": "$proc:4002"
+      }
+    },
+    {
+      "op": "pump"
+    },
+    {
+      "op": "heartbeat"
+    },
+    {
+      "op": "tick"
+    }
+  ],
+  "expect": {
+    "hannibal_detected": true,
+    "decision_kinds_any": [
+      "TemporaryNetworkBlock"
+    ],
+    "reason_codes_any": [
+      "TWO_DISTINCT_RAW_OBSERVATIONS"
+    ],
+    "simulated_actions": [
+      "temporary_network_block"
+    ]
+  },
+  "notes": "Uses a fixture policy whose calibration attestation refers to no real evaluation. The simulated egress envelope is recorded by the broker, but nothing is blocked: detection, not prevention.",
+  "provenance": "Synthetic fixture authored in this repository. No live sample, no real device data."
+}

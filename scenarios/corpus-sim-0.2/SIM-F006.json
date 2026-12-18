@@ -1,0 +1,138 @@
+{
+  "scenario_id": "SIM-F006",
+  "title": "ThreatDetection crashes twice and restarts with backoff",
+  "category": "event_fabric",
+  "threat_family": "ransomware_precursor",
+  "ground_truth": "malicious",
+  "severity": "high",
+  "cluster": "fabric-agents",
+  "expected_harm": "Bulk modification of user documents begins (synthetic stand-in: decoy renamed)",
+  "notes": "ThreatDetection throws on its next two attempts. It is marked crashed and restarted after 1 s and then 2 s of simulated time (provisional backoff). Reconnaissance and TacticalML keep going. After the second restart the detection lands, no journal entry is skipped, and the audit chain records both crashes and both restarts.",
+  "steps": [
+    {
+      "op": "decoys",
+      "folders": [
+        "C:\\Users\\demo\\Documents"
+      ]
+    },
+    {
+      "op": "agent_fault",
+      "stage": "ThreatDetection",
+      "mode": "crash",
+      "count": 2
+    },
+    {
+      "op": "process",
+      "pid": 4000,
+      "parent": 0,
+      "image": "explorer.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "process",
+      "pid": 4001,
+      "parent": 4000,
+      "image": "invoice_viewer.exe",
+      "signer": "unsigned"
+    },
+    {
+      "op": "process",
+      "pid": 4002,
+      "parent": 4001,
+      "image": "helper.exe",
+      "signer": "unsigned"
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-file",
+      "kind": "file.rename",
+      "subject": "file|00c0ffee|decoy0",
+      "fields": {
+        "process_key": "$proc:4002",
+        "path": "$decoy:0"
+      }
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-registry",
+      "kind": "persist.change",
+      "subject": "persist|run_key|hkcu\\...\\run\\updater",
+      "fields": {
+        "process_key": "$proc:4002"
+      }
+    },
+    {
+      "op": "pump",
+      "checkpoint": "after_first_crash"
+    },
+    {
+      "op": "advance",
+      "ms": 1000
+    },
+    {
+      "op": "pump",
+      "checkpoint": "after_second_crash"
+    },
+    {
+      "op": "advance",
+      "ms": 2000
+    },
+    {
+      "op": "pump",
+      "until_idle": true
+    },
+    {
+      "op": "heartbeat"
+    },
+    {
+      "op": "tick"
+    }
+  ],
+  "expect": {
+    "hannibal_detected": true,
+    "decision_kinds_any": [
+      "Alert"
+    ],
+    "max_decision": "Alert",
+    "reason_codes_any": [
+      "PROTECTED_TARGET"
+    ],
+    "rules_present": [
+      "R-CANARY",
+      "R-PERSIST-UNTRUSTED"
+    ],
+    "no_containment": true,
+    "checkpoints": {
+      "after_first_crash": {
+        "incidents": 0,
+        "decisions": 0
+      },
+      "after_second_crash": {
+        "incidents": 0,
+        "decisions": 0
+      }
+    },
+    "agents": {
+      "ThreatDetection": {
+        "crashes": 2,
+        "restarts": 2,
+        "lag": 0,
+        "state": "healthy"
+      },
+      "Reconnaissance": {
+        "max_peak_lag": 0,
+        "restarts": 0
+      },
+      "TacticalML": {
+        "max_peak_lag": 0,
+        "restarts": 0
+      }
+    },
+    "audit_records": {
+      "AGENT_CRASH": 2,
+      "AGENT_RESTART": 2,
+      "AGENT_QUARANTINED": 0
+    }
+  },
+  "provenance": "Synthetic fixture authored in this repository. No live sample, no real device data."
+}

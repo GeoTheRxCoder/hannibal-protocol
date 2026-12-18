@@ -1,0 +1,74 @@
+{
+  "scenario_id": "SIM-B002",
+  "title": "Signed indexer and sync client read decoys",
+  "category": "benign",
+  "threat_family": "benign_scanner",
+  "ground_truth": "benign",
+  "severity": "low",
+  "cluster": "scanner",
+  "expected_harm": "none (legitimate workflow)",
+  "steps": [
+    {
+      "op": "decoys",
+      "folders": [
+        "C:\\Users\\demo\\Documents"
+      ]
+    },
+    {
+      "op": "process",
+      "pid": 810,
+      "parent": 0,
+      "image": "services.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "process",
+      "pid": 811,
+      "parent": 810,
+      "image": "SearchProtocolHost.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "process",
+      "pid": 812,
+      "parent": 810,
+      "image": "OneDrive.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-file",
+      "kind": "file.read",
+      "subject": "file|00c0ffee|decoy0",
+      "fields": {
+        "process_key": "$proc:811",
+        "path": "$decoy:0"
+      }
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-file",
+      "kind": "file.read",
+      "subject": "file|00c0ffee|decoy1",
+      "fields": {
+        "process_key": "$proc:812",
+        "path": "$decoy:1"
+      }
+    },
+    {
+      "op": "pump"
+    },
+    {
+      "op": "heartbeat"
+    },
+    {
+      "op": "tick"
+    }
+  ],
+  "expect": {
+    "hannibal_detected": false,
+    "max_decision": "Observe",
+    "no_containment": true
+  },
+  "provenance": "Synthetic fixture authored in this repository. No live sample, no real device data."
+}

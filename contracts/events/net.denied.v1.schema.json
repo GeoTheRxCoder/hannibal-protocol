@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hannibal-protocol.local/contracts/events/net.denied.v1.schema.json",
+  "title": "net.denied payload, schema version 1",
+  "description": "An outbound connection was denied. Every field is either declared here or named x-... (an optional extension that consumers may ignore). Any other field is an unknown critical field and the event is rejected.",
+  "type": "object",
+  "maxProperties": 32,
+  "properties": {
+    "process_key": {
+      "type": "string",
+      "maxLength": 512,
+      "description": "Identity key of the acting process; empty when the collector could not resolve it"
+    },
+    "blocked_by": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "Which component denied the connection, for example os"
+    },
+    "dedupe": {
+      "type": "string",
+      "maxLength": 256,
+      "description": "Collector hint that groups observations of one OS event"
+    }
+  },
+  "required": [],
+  "patternProperties": {
+    "^x-[a-z0-9][a-z0-9_.-]{0,61}$": {
+      "type": "string",
+      "maxLength": 2048
+    }
+  },
+  "additionalProperties": false
+}

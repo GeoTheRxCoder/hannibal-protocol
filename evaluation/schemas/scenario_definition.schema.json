@@ -1,0 +1,527 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hannibal-protocol.local/schemas/scenario_definition.schema.json",
+  "title": "Synthetic scenario definition (scenarios/<corpus>/*.json)",
+  "type": "object",
+  "required": [
+    "scenario_id",
+    "title",
+    "category",
+    "threat_family",
+    "ground_truth",
+    "severity",
+    "provenance",
+    "expected_harm",
+    "steps",
+    "expect"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "scenario_id": {
+      "type": "string",
+      "pattern": "^SIM-[A-Z][0-9]{3}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 5
+    },
+    "category": {
+      "enum": [
+        "benign",
+        "malicious",
+        "evidence_independence_negative",
+        "telemetry_negative",
+        "ambiguous",
+        "event_fabric"
+      ]
+    },
+    "threat_family": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$"
+    },
+    "ground_truth": {
+      "enum": [
+        "malicious",
+        "benign",
+        "unknown"
+      ]
+    },
+    "severity": {
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "cluster": {
+      "type": "string"
+    },
+    "provenance": {
+      "type": "string",
+      "minLength": 10
+    },
+    "expected_harm": {
+      "type": "string",
+      "minLength": 1
+    },
+    "negative_corpus": {
+      "enum": [
+        "evidence_independence",
+        "telemetry"
+      ]
+    },
+    "known_gap": {
+      "type": "string"
+    },
+    "notes": {
+      "type": "string"
+    },
+    "showcase": {
+      "type": "boolean"
+    },
+    "policy": {
+      "type": "object",
+      "properties": {
+        "calibration_attested": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "enum": [
+              "decoys",
+              "process",
+              "emit",
+              "emit_forged",
+              "flood",
+              "replay_last",
+              "skip_sequence",
+              "probe_file",
+              "advance",
+              "heartbeat",
+              "pump",
+              "tick",
+              "sweep",
+              "restore_first_action",
+              "agent_fault",
+              "peers",
+              "peer_emit",
+              "peer_offline",
+              "peer_online",
+              "peer_replay",
+              "peer_forge"
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20000
+          },
+          "distinct": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "forgery": {
+            "enum": [
+              "bad_mac",
+              "channel_mismatch",
+              "unknown_collector",
+              "foreign_device"
+            ]
+          },
+          "contract_probe": {
+            "type": "boolean",
+            "description": "event_fabric only: an authenticated observation that breaks its event contract on purpose (M016)"
+          },
+          "until_idle": {
+            "type": "boolean",
+            "description": "pump only: keep pumping until the journal is drained"
+          },
+          "stage": {
+            "enum": [
+              "Reconnaissance",
+              "ThreatDetection",
+              "TacticalML",
+              "Decision"
+            ],
+            "description": "agent_fault only: the agent stage to fault (Sentry, the trusted ingestor, is not a stage)"
+          },
+          "mode": {
+            "enum": [
+              "slow",
+              "crash",
+              "stall"
+            ],
+            "description": "agent_fault only: slow (at most per_round entries per pump, for for_ms or for good), crash (throws on its next count attempts) or stall (does nothing for for_ms)"
+          },
+          "per_round": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "for_ms": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "devices": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "description": "peers only: simulated peer devices, each with a clock skew",
+            "items": {
+              "type": "object",
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^peer-[a-z0-9-]{1,32}$"
+                },
+                "skew_ms": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "device": {
+            "type": "string",
+            "pattern": "^peer-[a-z0-9-]{1,32}$"
+          },
+          "as_device": {
+            "type": "string",
+            "pattern": "^peer-[a-z0-9-]{1,32}$"
+          },
+          "peer_forgery": {
+            "enum": [
+              "bad_mac",
+              "unknown_device",
+              "device_mismatch"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{1,32}$",
+            "description": "peer_emit only: names the event so a later peer_emit can give it as its cause"
+          },
+          "cause": {
+            "type": "string",
+            "description": "peer_emit only: the label of an earlier peer event, or $journal_last for the newest local journal event"
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "peer_emit only: an explicit device sequence (gaps, late events)"
+          },
+          "reverse": {
+            "type": "boolean",
+            "description": "peer_online only: deliver the held events newest first"
+          },
+          "checkpoint": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{1,32}$",
+            "description": "any step: record decision, incident, action and journal counts after this step"
+          }
+        }
+      }
+    },
+    "expect": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "hannibal_detected": {
+          "type": "boolean"
+        },
+        "max_decision": {
+          "enum": [
+            "Observe",
+            "Alert",
+            "Quarantine",
+            "TemporaryNetworkBlock"
+          ]
+        },
+        "decision_kinds_any": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reason_codes_all": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reason_codes_any": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rules_present": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ingest_rejections": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        },
+        "no_containment": {
+          "type": "boolean"
+        },
+        "simulated_actions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sentry_health": {
+          "enum": [
+            "healthy",
+            "degraded",
+            "offline"
+          ]
+        },
+        "restore": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "trust_gates": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "intake": {
+          "type": "object",
+          "description": "Event intake under load (Method Addenda item 3). A key checks equality; a min_ key checks a lower bound.",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "patternProperties": {
+            "^(min_)?(p0_sent|p0_recorded|p0_dropped|p0_merged_records|alert_silently_discarded|over_budget|rejected_overload|coalesced|sampled_out|contract_probes|contract_probes_accepted|journal_envelopes|journal_envelopes_failing_contract)$": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "agents": {
+          "type": "object",
+          "description": "Per agent stage (slice B2). A key checks equality; min_ and max_ keys check bounds; state checks the final state.",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^(Reconnaissance|ThreatDetection|TacticalML|Decision)$": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "enum": [
+                    "healthy",
+                    "slow",
+                    "backlogged",
+                    "stalled",
+                    "crashed",
+                    "quarantined"
+                  ]
+                }
+              },
+              "patternProperties": {
+                "^(min_|max_)?(lag|peak_lag|restarts|crashes|offset|processed|skipped)$": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        },
+        "checkpoints": {
+          "type": "object",
+          "description": "Counts recorded after a step with that checkpoint name. A key checks equality; a min_ key a lower bound.",
+          "additionalProperties": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": false,
+            "patternProperties": {
+              "^(min_)?(decisions|incidents|actions|journal_entries|peer_events)$": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "peers": {
+          "type": "object",
+          "description": "Peer-device intake totals (slice B2). A key checks equality; a min_ key a lower bound.",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "patternProperties": {
+            "^(min_)?(devices|sent|accepted|late|late_out_of_sequence|late_delayed|order_uncertain|duplicates_refused|refused|adversarial_sent|adversarial_accepted|gaps_open|gaps_reconciled|gaps_unreconciled|gaps_overdue_open|gap_fills_late|in_journal)$": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "peer_clock_offsets": {
+          "type": "object",
+          "description": "Estimated clock offset (this clock minus the peer's) per peer device, in ms",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        },
+        "audit_records": {
+          "type": "object",
+          "description": "Count of audit-chain records of each kind",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "category": {
+            "const": "benign"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "ground_truth": {
+            "const": "benign"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "category": {
+            "enum": [
+              "malicious",
+              "evidence_independence_negative",
+              "telemetry_negative"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "ground_truth": {
+            "const": "malicious"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "category": {
+            "const": "evidence_independence_negative"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "negative_corpus"
+        ],
+        "properties": {
+          "negative_corpus": {
+            "const": "evidence_independence"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "category": {
+            "const": "telemetry_negative"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "negative_corpus"
+        ],
+        "properties": {
+          "negative_corpus": {
+            "const": "telemetry"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "steps": {
+            "contains": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "op": {
+                      "const": "flood"
+                    }
+                  },
+                  "required": [
+                    "op"
+                  ]
+                },
+                {
+                  "required": [
+                    "contract_probe"
+                  ]
+                },
+                {
+                  "properties": {
+                    "op": {
+                      "enum": [
+                        "agent_fault",
+                        "peers",
+                        "peer_emit",
+                        "peer_offline",
+                        "peer_online",
+                        "peer_replay",
+                        "peer_forge"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "op"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "category": {
+            "const": "event_fabric"
+          }
+        }
+      }
+    }
+  ]
+}

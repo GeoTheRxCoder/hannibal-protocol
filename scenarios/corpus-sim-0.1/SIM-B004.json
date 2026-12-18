@@ -1,0 +1,67 @@
+{
+  "scenario_id": "SIM-B004",
+  "title": "Developer workflow: unsigned locally built tool writes output and downloads packages",
+  "category": "benign",
+  "threat_family": "benign_developer",
+  "ground_truth": "benign",
+  "severity": "low",
+  "cluster": "developer",
+  "expected_harm": "none (legitimate workflow)",
+  "steps": [
+    {
+      "op": "process",
+      "pid": 6000,
+      "parent": 0,
+      "image": "explorer.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "process",
+      "pid": 6001,
+      "parent": 6000,
+      "image": "Code.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "process",
+      "pid": 6002,
+      "parent": 6001,
+      "image": "my_build_tool.exe",
+      "signer": "unsigned"
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-file",
+      "kind": "file.write",
+      "subject": "file|00c0ffee|build0",
+      "fields": {
+        "process_key": "$proc:6002",
+        "path": "C:\\src\\app\\bin\\app.dll"
+      }
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-network",
+      "kind": "net.connect",
+      "subject": "tcp|v4|198.51.100.30|443|global",
+      "fields": {
+        "process_key": "$proc:6002"
+      }
+    },
+    {
+      "op": "pump"
+    },
+    {
+      "op": "heartbeat"
+    },
+    {
+      "op": "tick"
+    }
+  ],
+  "expect": {
+    "hannibal_detected": false,
+    "max_decision": "Observe",
+    "no_containment": true
+  },
+  "provenance": "Synthetic fixture authored in this repository. No live sample, no real device data."
+}

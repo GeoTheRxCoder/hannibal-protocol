@@ -15,7 +15,8 @@ def statements():
 @pytest.fixture(scope="module")
 def db():
     c = sqlite3.connect(":memory:")
-    for f in ("001_initial.sql", "002_evidence_provenance.sql", "003_beta_runtime.sql"):
+    for f in ("001_initial.sql", "002_evidence_provenance.sql", "003_beta_runtime.sql", "004_event_fabric.sql",
+              "005_agents_peers.sql"):
         c.executescript((ROOT / "db" / f).read_text())
     return c
 

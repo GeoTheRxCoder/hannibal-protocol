@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hannibal-protocol.local/schemas/metric_observation.schema.json",
+  "title": "Metric observation (SPEC-001 GR v1.1 \u00a79)",
+  "type": "object",
+  "required": [
+    "observation_id",
+    "run_id",
+    "metric_id",
+    "value",
+    "unit",
+    "cohort",
+    "numerator",
+    "denominator",
+    "ci95",
+    "ci_method",
+    "evidence_class",
+    "collection_window"
+  ],
+  "properties": {
+    "observation_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "run_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "metric_id": {
+      "type": "string",
+      "pattern": "^M[0-9]{3}$"
+    },
+    "value": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "unit": {
+      "type": "string",
+      "minLength": 1
+    },
+    "cohort": {
+      "type": "string",
+      "minLength": 1
+    },
+    "numerator": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "denominator": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "ci95": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      ]
+    },
+    "ci_method": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "evidence_class": {
+      "enum": [
+        "engineering_simulation",
+        "native_windows_build",
+        "native_windows_vm",
+        "native_windows_physical"
+      ]
+    },
+    "collection_window": {
+      "type": "object",
+      "required": [
+        "start_utc",
+        "end_utc"
+      ],
+      "properties": {
+        "start_utc": {
+          "type": "string"
+        },
+        "end_utc": {
+          "type": "string"
+        }
+      }
+    },
+    "detail": {
+      "type": "object"
+    }
+  }
+}

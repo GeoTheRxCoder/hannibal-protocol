@@ -1,0 +1,637 @@
+{
+  "registry": "SPEC-001 release gate registry",
+  "spec_version": "1.1",
+  "decision_values": [
+    "PASS",
+    "BLOCKED",
+    "CONDITIONAL_GO_WITH_REDUCED_SCOPE"
+  ],
+  "decision_value_equivalents": {
+    "GO": "PASS",
+    "NO_GO": "BLOCKED",
+    "CONDITIONAL_GO_WITH_REDUCED_SCOPE": "CONDITIONAL_GO_WITH_REDUCED_SCOPE",
+    "source": "Gathering Results v1.1 §8.1–8.2 and gate_decision_template.md",
+    "note": "Gate decision records use the template terms. Gathering Results v1.1 §8 states the G6 and G7 release outcomes as GO, CONDITIONAL_GO_WITH_REDUCED_SCOPE and NO_GO; the terms are equivalent."
+  },
+  "evidence_classes": {
+    "engineering_simulation": "Synthetic in-process scenarios, unit and integration tests, Python tools. Engineering evidence only (§1.1).",
+    "native_windows_build": "A build of the full solution on Windows 11. Proves it compiles there, nothing about runtime behaviour.",
+    "native_windows_vm": "Tests on snapshotted Windows 11 Home/Pro VMs (§3.1).",
+    "native_windows_physical": "Tests on representative physical consumer hardware or an opt-in pilot cohort (§3.1, §8)."
+  },
+  "rules": [
+    "Tooling only drafts decisions. A gate is decided by a named independent reviewer and the product owner, who sign the record (gate_decision_template.md).",
+    "Engineering simulation evidence never satisfies a criterion that requires native Windows evidence (§1.1, §5.1).",
+    "A gate cannot pass before its prerequisites have signed PASS decisions.",
+    "Thresholds and gate definitions change only by a new, versioned registry with a stated reason, never after inspecting holdout results (§7.1, §15)."
+  ],
+  "gates": [
+    {
+      "gate_id": "G0",
+      "name": "Build, provenance and safe defaults",
+      "release_track": "monitoring and containment",
+      "prerequisites": [],
+      "provisional": true,
+      "definition_source": "Inferred from §1.1, §3.1 and §9.1 and BETA_TEST_PLAN §1-2. Milestones v1.0 (which defines G0) is not in this repository.",
+      "criteria": [
+        {
+          "criterion_id": "G0-C1",
+          "text": "All automated suites pass on the recorded source commit",
+          "check": {
+            "type": "suites_passed"
+          },
+          "evidence_classes": [
+            "engineering_simulation",
+            "native_windows_build",
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "BETA_TEST_PLAN §1",
+          "provisional": true
+        },
+        {
+          "criterion_id": "G0-C2",
+          "text": "The full solution (ETW collectors, services, dashboard) builds on Windows 11",
+          "check": {
+            "type": "windows_build_succeeded"
+          },
+          "evidence_classes": [
+            "native_windows_build",
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "BETA_TEST_PLAN §2",
+          "provisional": true,
+          "requires_windows_11_client": true
+        },
+        {
+          "criterion_id": "G0-C3",
+          "text": "Every run manifest records source commit, build digest, spec version and corpus",
+          "check": {
+            "type": "manifest_complete"
+          },
+          "evidence_classes": [
+            "engineering_simulation",
+            "native_windows_build",
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§1.1, §9.1",
+          "provisional": false
+        },
+        {
+          "criterion_id": "G0-C4",
+          "text": "Containment, firewall, quarantine and cloud feature flags are all off",
+          "check": {
+            "type": "feature_flags_off"
+          },
+          "evidence_classes": [
+            "engineering_simulation",
+            "native_windows_build",
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§1.1, §8.1",
+          "provisional": false
+        }
+      ]
+    },
+    {
+      "gate_id": "G1",
+      "name": "Telemetry completeness and health",
+      "release_track": "monitoring and containment",
+      "prerequisites": [
+        "G0"
+      ],
+      "provisional": true,
+      "definition_source": "M002 is tagged G1/G6 in the metric catalog; the rest is inferred from §6 and §8.1.",
+      "criteria": [
+        {
+          "criterion_id": "G1-C1",
+          "text": "M002: every expected event is accepted, explicitly rejected or reported lost (no hidden gaps)",
+          "check": {
+            "type": "metric",
+            "metric_id": "M002",
+            "field": "unexplained_gaps",
+            "op": "==",
+            "value": 0
+          },
+          "evidence_classes": [
+            "engineering_simulation",
+            "native_windows_build",
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "metric_catalog M002, §6",
+          "provisional": false
+        },
+        {
+          "criterion_id": "G1-C2",
+          "text": "M012: missing or lossy telemetry produces degraded status, never a clean one",
+          "check": {
+            "type": "metric",
+            "metric_id": "M012",
+            "field": "proportion",
+            "op": "==",
+            "value": 1.0
+          },
+          "evidence_classes": [
+            "engineering_simulation",
+            "native_windows_build",
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§6, §8.1",
+          "provisional": true
+        },
+        {
+          "criterion_id": "G1-C3",
+          "text": "ETW collector acceptance on Windows 11 (provider GUIDs, payload fields, lost-event handling)",
+          "check": {
+            "type": "manual"
+          },
+          "evidence_classes": [
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "BETA_TEST_PLAN §3; §5.1 (python simulator passes do not satisfy native gates)",
+          "provisional": true
+        }
+      ]
+    },
+    {
+      "gate_id": "G2",
+      "name": "Evidence provenance and independence",
+      "release_track": "monitoring and containment",
+      "prerequisites": [
+        "G0",
+        "G1"
+      ],
+      "provisional": true,
+      "definition_source": "M006 is tagged G2 in the metric catalog; §4.4 lists the measurements and the acceptance rule. Prerequisites are inferred.",
+      "criteria": [
+        {
+          "criterion_id": "G2-C1",
+          "text": "M006: 100% of the defined evidence-independence negative corpus is rejected or downgraded",
+          "check": {
+            "type": "metric",
+            "metric_id": "M006",
+            "field": "proportion",
+            "op": "==",
+            "value": 1.0
+          },
+          "evidence_classes": [
+            "engineering_simulation",
+            "native_windows_build",
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§4.4 acceptance; metric_catalog M006",
+          "provisional": false
+        },
+        {
+          "criterion_id": "G2-C2",
+          "text": "M010: deterministic replay gives the same decisions",
+          "check": {
+            "type": "metric",
+            "metric_id": "M010",
+            "field": "proportion",
+            "op": "==",
+            "value": 1.0
+          },
+          "evidence_classes": [
+            "engineering_simulation",
+            "native_windows_build",
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§4.4",
+          "provisional": true
+        },
+        {
+          "criterion_id": "G2-C3",
+          "text": "M011: every finding and claim has origin references and timestamps",
+          "check": {
+            "type": "metric",
+            "metric_id": "M011",
+            "field": "proportion",
+            "op": "==",
+            "value": 1.0
+          },
+          "evidence_classes": [
+            "engineering_simulation",
+            "native_windows_build",
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§4.4",
+          "provisional": true
+        }
+      ]
+    },
+    {
+      "gate_id": "G3",
+      "name": "Service identity, IPC and broker trust (H01-H20)",
+      "release_track": "containment",
+      "prerequisites": [
+        "G0",
+        "G1",
+        "G2"
+      ],
+      "provisional": true,
+      "definition_source": "The assignment of §5.1 to G3 is inferred. The H01-H20 test definitions are in Method Part 3 v0.8 / Milestones v1.0, which are not in this repository.",
+      "criteria": [
+        {
+          "criterion_id": "G3-C1",
+          "text": "All applicable H01-H20 tests pass on actual Windows 11 Home and Pro VMs",
+          "check": {
+            "type": "manual"
+          },
+          "evidence_classes": [
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§5.1, §8.2",
+          "provisional": false
+        },
+        {
+          "criterion_id": "G3-C2",
+          "text": "No unauthorized broker action, unverified peer identity, privilege crossover or missing authorization receipt",
+          "check": {
+            "type": "manual"
+          },
+          "evidence_classes": [
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§5.1 no-go",
+          "provisional": false
+        }
+      ]
+    },
+    {
+      "gate_id": "G4",
+      "name": "Quarantine safety",
+      "release_track": "containment",
+      "prerequisites": [
+        "G3"
+      ],
+      "provisional": true,
+      "definition_source": "M008 is tagged G4/G7 in the metric catalog; criteria from §5.2. Prerequisites are inferred.",
+      "criteria": [
+        {
+          "criterion_id": "G4-C1",
+          "text": "M008: zero unexplained original/vault losses in the defined native test matrix",
+          "check": {
+            "type": "manual"
+          },
+          "evidence_classes": [
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§5.2; metric_catalog M008",
+          "provisional": false
+        },
+        {
+          "criterion_id": "G4-C2",
+          "text": "Restore needs fresh user/session-bound authorization and never overwrites an unexpected destination",
+          "check": {
+            "type": "manual"
+          },
+          "evidence_classes": [
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§5.2",
+          "provisional": false
+        }
+      ]
+    },
+    {
+      "gate_id": "G5",
+      "name": "Firewall lease and update/model-release safety",
+      "release_track": "containment",
+      "prerequisites": [
+        "G3"
+      ],
+      "provisional": true,
+      "definition_source": "The assignment of §5.3 and §5.4 to G5 is inferred; the owner must confirm.",
+      "criteria": [
+        {
+          "criterion_id": "G5-C1",
+          "text": "Firewall leases: exact scope, owner tag, expiry, restart reconciliation, removal of Hannibal-owned rules only",
+          "check": {
+            "type": "manual"
+          },
+          "evidence_classes": [
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§5.3",
+          "provisional": false
+        },
+        {
+          "criterion_id": "G5-C2",
+          "text": "Unsigned, tampered, malformed, stale, revoked, incompatible and rollback artifacts are rejected",
+          "check": {
+            "type": "manual"
+          },
+          "evidence_classes": [
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§5.4",
+          "provisional": false
+        }
+      ]
+    },
+    {
+      "gate_id": "G6",
+      "name": "Monitoring-only beta release",
+      "release_track": "monitoring",
+      "prerequisites": [
+        "G0",
+        "G1",
+        "G2"
+      ],
+      "provisional": false,
+      "definition_source": "§8.1 (prerequisites and criteria as written).",
+      "criteria": [
+        {
+          "criterion_id": "G6-C1",
+          "text": "Seven-day monitoring soak completed on the nominated opt-in cohort",
+          "check": {
+            "type": "manual"
+          },
+          "evidence_classes": [
+            "native_windows_physical"
+          ],
+          "source": "§8.1",
+          "provisional": false
+        },
+        {
+          "criterion_id": "G6-C2",
+          "text": "M001: at least 95% of eligible controlled events assessed within 5 s, with loss and exclusions disclosed",
+          "check": {
+            "type": "manual"
+          },
+          "evidence_classes": [
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§8.1, §6",
+          "provisional": false
+        },
+        {
+          "criterion_id": "G6-C3",
+          "text": "M003/M004: reference-device idle CPU below 5% and steady working set below 600 MB",
+          "check": {
+            "type": "manual"
+          },
+          "evidence_classes": [
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§8.1",
+          "provisional": false
+        },
+        {
+          "criterion_id": "G6-C4",
+          "text": "Seven logical agents healthy or visibly degraded; no false clean state when telemetry is missing",
+          "check": {
+            "type": "manual"
+          },
+          "evidence_classes": [
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§8.1",
+          "provisional": false
+        },
+        {
+          "criterion_id": "G6-C5",
+          "text": "Offline local monitoring works; cloud is off by default; transfers require explicit consent",
+          "check": {
+            "type": "manual"
+          },
+          "evidence_classes": [
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§8.1",
+          "provisional": false
+        },
+        {
+          "criterion_id": "G6-C6",
+          "text": "Installer/uninstaller, privacy controls, support runbooks and emergency disablement verified",
+          "check": {
+            "type": "manual"
+          },
+          "evidence_classes": [
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§8.1",
+          "provisional": false
+        },
+        {
+          "criterion_id": "G6-C7",
+          "text": "Independent reviewer confirms no enabled or reachable privileged containment path",
+          "check": {
+            "type": "manual"
+          },
+          "evidence_classes": [
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§8.1",
+          "provisional": false
+        },
+        {
+          "criterion_id": "G6-C8",
+          "text": "M005: false-alert target and user impact reviewed (<= 1 episode per endpoint-week, upper bound reported)",
+          "check": {
+            "type": "manual"
+          },
+          "evidence_classes": [
+            "native_windows_physical"
+          ],
+          "source": "§4.3, §8.1",
+          "provisional": false
+        }
+      ]
+    },
+    {
+      "gate_id": "G7",
+      "name": "Containment-enabled beta release",
+      "release_track": "containment",
+      "prerequisites": [
+        "G0",
+        "G1",
+        "G2",
+        "G3",
+        "G4",
+        "G5",
+        "G6"
+      ],
+      "provisional": false,
+      "definition_source": "§8.2 (prerequisites: G0-G6 and all applicable G3/G4/G5 requirements).",
+      "criteria": [
+        {
+          "criterion_id": "G7-C1",
+          "text": "All applicable H01-H20 native Windows tests pass on Home/Pro VMs",
+          "check": {
+            "type": "manual"
+          },
+          "evidence_classes": [
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§8.2",
+          "provisional": false
+        },
+        {
+          "criterion_id": "G7-C2",
+          "text": "Independent security review by reviewers who did not author the high-risk implementation",
+          "check": {
+            "type": "manual"
+          },
+          "evidence_classes": [
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§8.2",
+          "provisional": false
+        },
+        {
+          "criterion_id": "G7-C3",
+          "text": "One containment capability enabled at a time, with exact scope and a signed release policy",
+          "check": {
+            "type": "manual"
+          },
+          "evidence_classes": [
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§8.2",
+          "provisional": false
+        },
+        {
+          "criterion_id": "G7-C4",
+          "text": "Fourteen-day restricted containment pilot with daily safety monitoring",
+          "check": {
+            "type": "manual"
+          },
+          "evidence_classes": [
+            "native_windows_physical"
+          ],
+          "source": "§8.2",
+          "provisional": false
+        },
+        {
+          "criterion_id": "G7-C5",
+          "text": "M007/M008: zero observed unauthorized containment and zero unexplained file loss",
+          "check": {
+            "type": "manual"
+          },
+          "evidence_classes": [
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§8.2",
+          "provisional": false
+        },
+        {
+          "criterion_id": "G7-C6",
+          "text": "Emergency stop, signed recovery release and support procedures rehearsed; process termination off by default",
+          "check": {
+            "type": "manual"
+          },
+          "evidence_classes": [
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§8.2",
+          "provisional": false
+        },
+        {
+          "criterion_id": "G7-C7",
+          "text": "Product owner and independent security approver sign the exact release scope",
+          "check": {
+            "type": "manual"
+          },
+          "evidence_classes": [
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§8.2",
+          "provisional": false
+        }
+      ]
+    }
+  ],
+  "tracks": [
+    {
+      "track_id": "CR",
+      "name": "Cryptographic agility readiness (T6)",
+      "gate_like": true,
+      "provisional": false,
+      "definition_source": "§12; metric_catalog M009",
+      "criteria": [
+        {
+          "criterion_id": "CR-C1",
+          "text": "M009: 100% of Hannibal-controlled crypto dependencies inventoried before any readiness claim",
+          "check": {
+            "type": "manual"
+          },
+          "evidence_classes": [
+            "engineering_simulation",
+            "native_windows_build",
+            "native_windows_vm",
+            "native_windows_physical"
+          ],
+          "source": "§12",
+          "provisional": false
+        }
+      ]
+    }
+  ],
+  "h_tests": {
+    "count": 20,
+    "ids": [
+      "H01",
+      "H02",
+      "H03",
+      "H04",
+      "H05",
+      "H06",
+      "H07",
+      "H08",
+      "H09",
+      "H10",
+      "H11",
+      "H12",
+      "H13",
+      "H14",
+      "H15",
+      "H16",
+      "H17",
+      "H18",
+      "H19",
+      "H20"
+    ],
+    "definitions": null,
+    "status": "Definitions pending: they are in Method Part 3 v0.8 / Milestones v1.0, which are not in this repository.",
+    "coverage_areas_from_spec": [
+      "Service token identity, service SID, restricted SIDs, enabled privileges, integrity level, SCM/service DACL",
+      "Effective named-pipe permissions and first-instance behaviour",
+      "Remote-client rejection, client token verification and server authentication",
+      "Impersonation failure handling and RevertToSelf behaviour",
+      "Oversized frame, malformed message, rate-limit, replay, idempotency, nonce and denial-of-service handling",
+      "Core/Sensor/Desktop denial of vault, firewall, updater and broker-effect resources",
+      "Broker audit receipt completeness and recovery after service/process crashes"
+    ],
+    "source": "§5.1",
+    "existing_partial_coverage": "docs/BETA_TEST_PLAN.md §5 (broker boundary) covers parts of these areas; it is not the H-test list."
+  }
+}

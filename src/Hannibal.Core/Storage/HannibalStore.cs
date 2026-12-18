@@ -39,16 +39,26 @@ public sealed class HannibalStore : IDisposable
 {
     public SqliteDb Db { get; }
     public AuditChain Audit { get; }
+    public string Path { get; }
 
-    private HannibalStore(SqliteDb db) { Db = db; Audit = new AuditChain(db); }
+    /// <summary>The degraded-security state and its spool (Method Addenda item 3: P0 persistence failure).</summary>
+    public CriticalPersistence Critical { get; }
+
+    private HannibalStore(SqliteDb db, string path)
+    {
+        Db = db; Audit = new AuditChain(db); Path = path;
+        Critical = new CriticalPersistence(path + ".p0-spool.jsonl");
+    }
+
+    public static readonly string[] Schemas =
+        ["001_initial.sql", "002_evidence_provenance.sql", "003_beta_runtime.sql", "004_event_fabric.sql", "005_agents_peers.sql"];
 
     public static HannibalStore Open(string path)
     {
         var db = SqliteDb.Open(path);
         db.Exec("PRAGMA synchronous=FULL;");
-        foreach (var name in new[] { "001_initial.sql", "002_evidence_provenance.sql", "003_beta_runtime.sql" })
-            db.Exec(ReadSchema(name));
-        return new HannibalStore(db);
+        foreach (var name in Schemas) db.Exec(ReadSchema(name));
+        return new HannibalStore(db, path);
     }
 
     public static string ReadSchema(string name)
@@ -83,6 +93,9 @@ public sealed class HannibalStore : IDisposable
         return seq;
     }
 
+    /// <summary>The highest journal sequence number, or 0 for an empty journal.</summary>
+    public long JournalHead() => (long)Db.Scalar(Sql.JournalHead)!;
+
     public IReadOnlyList<JournalEntry> ReadAfter(long lastSeq, int max)
     {
         var list = new List<JournalEntry>();
@@ -94,6 +107,155 @@ public sealed class HannibalStore : IDisposable
 
     private static Dictionary<string, string> ParseFields(string json) =>
         JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? new();
+
+
+    // ---- Event fabric (slice B1: envelope, trust-boundary records, intake counters) ----------
+
+    /// <summary>The next number of the device-wide sequence. Call inside the transaction that writes the event.</summary>
+    public long NextDeviceSequence(string deviceId)
+    {
+        long next = 0;
+        Db.Transact(() =>
+        {
+            Db.Execute(Sql.EnsureDeviceSequence, deviceId);
+            Db.Execute(Sql.BumpDeviceSequence, deviceId);
+            next = (long)Db.Scalar(Sql.GetDeviceSequence, deviceId)!;
+        });
+        return next;
+    }
+
+    /// <summary>The journal entry of a process's start (event id and trace), or null if it is not in the journal.</summary>
+    public (string EventId, string? TraceId)? FindProcessStart(string deviceId, string processKey)
+    {
+        var rows = Db.Query(Sql.FindProcessStart, deviceId, processKey);
+        return rows.Count == 0 ? null : ((string)rows[0][0]!, (string?)rows[0][1]);
+    }
+
+    public void InsertEnvelope(long eventSeq, long deviceSeq, string producerId, string traceId, string? causationId,
+        string? correlationId, string idempotencyKey, int schemaVersion, string priorityClass, long collectionMs, string sha256) =>
+        Db.Execute(Sql.InsertEnvelope, eventSeq, deviceSeq, producerId, traceId, causationId, correlationId, idempotencyKey,
+            schemaVersion, priorityClass, collectionMs, sha256);
+
+    public void AddCoalesced(long eventSeq, int count) => Db.Execute(Sql.AddCoalesced, count, eventSeq);
+
+    public void InsertTrustBoundary(string recordId, string deviceId, long deviceSeq, long windowStartMs, long recordedMs,
+        string code, string collectorId, string? channel, string? kind, string? claimedDevice, string? detail,
+        long count, bool merged, string sha256) =>
+        Db.Execute(Sql.InsertTrustBoundary, recordId, deviceId, deviceSeq, windowStartMs, recordedMs, code, collectorId,
+            channel, kind, claimedDevice, detail, count, merged ? 1 : 0, sha256);
+
+    /// <summary>The open merged record of one collector and code in a window, if there is one.</summary>
+    public (string RecordId, long DeviceSeq, long Count, long RecordedMs)? FindMergedTrustBoundary(long windowStartMs, string collectorId, string code)
+    {
+        var rows = Db.Query(Sql.FindMergedTrustBoundary, windowStartMs, collectorId, code);
+        return rows.Count == 0 ? null : ((string)rows[0][0]!, (long)rows[0][1]!, (long)rows[0][2]!, (long)rows[0][3]!);
+    }
+
+    public void UpdateMergedTrustBoundary(string recordId, long count, string sha256) =>
+        Db.Execute(Sql.UpdateMergedTrustBoundary, count, sha256, recordId);
+
+    public void BumpIntakeCounter(long windowStartMs, string priorityClass, string column, long by = 1)
+    {
+        string sql = column switch
+        {
+            "admitted" => Sql.BumpIntakeAdmitted, "coalesced" => Sql.BumpIntakeCoalesced,
+            "sampled_out" => Sql.BumpIntakeSampled, "over_budget" => Sql.BumpIntakeOverBudget,
+            "rejected_overload" => Sql.BumpIntakeRejected, "merged_records" => Sql.BumpIntakeMerged,
+            _ => throw new ArgumentException("Unknown intake counter " + column)
+        };
+        Db.Execute(sql, windowStartMs, priorityClass, by);
+    }
+
+    /// <summary>Totals per priority class over every window: admitted, coalesced, sampled_out, over_budget, rejected_overload, merged_records.</summary>
+    public IReadOnlyDictionary<string, long[]> IntakeTotals()
+    {
+        var totals = new Dictionary<string, long[]>(StringComparer.Ordinal);
+        foreach (var r in Db.Query(Sql.IntakeTotals))
+            totals[(string)r[0]!] = [(long)r[1]!, (long)r[2]!, (long)r[3]!, (long)r[4]!, (long)r[5]!, (long)r[6]!];
+        return totals;
+    }
+
+    /// <summary>Trust-boundary records: rows, the refusals they stand for, and merged rows.</summary>
+    public (long Records, long Refusals, long MergedRecords) TrustBoundaryTotals()
+    {
+        var r = Db.Query(Sql.TrustBoundaryTotals)[0];
+        return ((long)r[0]!, (long?)r[1] ?? 0, (long?)r[2] ?? 0);
+    }
+
+    public IReadOnlyList<object?[]> ListTrustBoundary(int limit = 500) => Db.Query(Sql.ListTrustBoundary, limit);
+
+    /// <summary>Journal entries with their envelope columns, for evidence export (oldest first).</summary>
+    public IReadOnlyList<object?[]> ListEnvelopes(int limit = 20_000) => Db.Query(Sql.ListEnvelopes, limit);
+
+    /// <summary>
+    /// Rebuilds the envelope of a <see cref="ListEnvelopes"/> row from its stored columns, so a reader can
+    /// recompute <c>envelope_sha256</c> (the last column) and see that the row was not changed.
+    /// </summary>
+    public static Hannibal.Contracts.Events.EventEnvelope EnvelopeOf(object?[] r) =>
+        new((string)r[1]!, (string)r[2]!, (int)(long)r[13]!, (string)r[3]!, (string)r[8]!, (long)r[7]!, (string)r[9]!,
+            (string?)r[11], (string?)r[10], (string)r[12]!, (long)r[4]!, (long)r[15]!,
+            Enum.Parse<Hannibal.Contracts.Events.PriorityClass>((string)r[14]!), null,
+            JsonSerializer.Deserialize<Dictionary<string, string>>((string)r[6]!) ?? new());
+
+    // ---- Peer devices, record only (slice B2, Method Addenda item 8) -------------------------------
+    // Written and read only by Hannibal.Core.Ingest.PeerIntake, the status snapshot and evidence export.
+    // No agent stage reads these tables.
+
+    public void InsertPeerDevice(string deviceId, long nowMs) => Db.Execute(Sql.InsertPeerDevice, deviceId, nowMs);
+    public bool PeerSeqExists(string deviceId, long seq) => Db.Scalar(Sql.PeerSeqExists, deviceId, seq) is not null;
+
+    public (string DeviceId, long Seq)? PeerKeyHolder(string idempotencyKey)
+    {
+        var r = Db.Query(Sql.PeerKeyHolder, idempotencyKey);
+        return r.Count == 0 ? null : ((string)r[0][0]!, (long)r[0][1]!);
+    }
+
+    public long PeerHighestSeq(string deviceId) => (long)Db.Scalar(Sql.PeerHighestSeq, deviceId)!;
+    public IReadOnlyList<long> PeerClockWindow(string deviceId, int size) =>
+        Db.Query(Sql.PeerClockWindow, deviceId, size).Select(r => (long)r[0]!).ToList();
+    public long PeerNextOrder() => (long)Db.Scalar(Sql.PeerNextOrder)!;
+
+    /// <summary>A peer event's device, peer-clock time, and the clock offset and uncertainty stored with it.</summary>
+    public (string DeviceId, long EventTimeMs, long OffsetMs, long UncertaintyMs)? PeerEventTime(string eventId)
+    {
+        var r = Db.Query(Sql.PeerEventTime, eventId);
+        return r.Count == 0 ? null : ((string)r[0][0]!, (long)r[0][1]!, (long)r[0][2]!, (long)r[0][3]!);
+    }
+
+    /// <summary>A local journal event's device and observed time (this device's clock). Read only.</summary>
+    public (string DeviceId, long ObservedMs)? LocalEventTime(string eventId)
+    {
+        var r = Db.Query(Sql.LocalEventTime, eventId);
+        return r.Count == 0 ? null : ((string)r[0][0]!, (long)r[0][1]!);
+    }
+
+    public void InsertPeerEvent(string deviceId, long seq, string eventId, string eventType, string producerId, string traceId,
+        string? causationId, string? correlationId, string idempotencyKey, long eventTimeMs, long collectionMs, long receivedOrder,
+        string priorityClass, string? lateReason, bool orderUncertain, long offsetMs, long uncertaintyMs, string payloadJson,
+        string envelopeSha256) =>
+        Db.Execute(Sql.InsertPeerEvent, deviceId, seq, eventId, eventType, producerId, traceId, causationId, correlationId,
+            idempotencyKey, eventTimeMs, collectionMs, receivedOrder, priorityClass, lateReason is null ? 0 : 1, lateReason,
+            orderUncertain ? 1 : 0, offsetMs, uncertaintyMs, payloadJson, envelopeSha256);
+
+    public void InsertPeerGap(string deviceId, long fromSeq, long toSeq, long openedMs, long deadlineMs) =>
+        Db.Execute(Sql.InsertPeerGap, deviceId, fromSeq, toSeq, openedMs, deadlineMs);
+
+    public (long GapId, string Status)? PeerGapFor(string deviceId, long seq)
+    {
+        var r = Db.Query(Sql.PeerGapFor, deviceId, seq, seq);
+        return r.Count == 0 ? null : ((long)r[0][0]!, (string)r[0][1]!);
+    }
+
+    public void FillPeerGap(long gapId, long nowMs) => Db.Execute(Sql.FillPeerGap, nowMs, gapId);
+    public void FillPeerGapLate(long gapId) => Db.Execute(Sql.FillPeerGapLate, gapId);
+    public int ExpirePeerGaps(long nowMs) => Db.Execute(Sql.ExpirePeerGaps, nowMs, nowMs);
+    public IReadOnlyList<object?[]> ListPeerEvents(int limit = 20_000) => Db.Query(Sql.ListPeerEvents, limit);
+    public IReadOnlyList<object?[]> ListPeerGaps() => Db.Query(Sql.ListPeerGaps);
+
+    /// <summary>Per peer device: accepted, late, order-uncertain, highest sequence, latest clock offset and
+    /// uncertainty (null before the first event), duplicates refused, all refusals, and gaps open, reconciled
+    /// and unreconciled.</summary>
+    public IReadOnlyList<object?[]> PeerSummaries() => Db.Query(Sql.PeerSummaries);
 
     public long GetOffset(string consumer) => Db.Scalar(Sql.GetOffset, consumer) as long? ?? 0;
 
@@ -132,7 +294,8 @@ public sealed class HannibalStore : IDisposable
     public long Count(string table) => table switch
     {
         "graph_nodes" or "graph_edges" or "security_events" or "incidents" or "evidence_records"
-            or "policy_decisions" or "containment_actions" or "canary_manifest" =>
+            or "policy_decisions" or "containment_actions" or "canary_manifest"
+            or "event_envelopes" or "trust_boundary_events" or "peer_devices" or "peer_events" or "peer_gaps" =>
             (long)Db.Scalar("SELECT COUNT(*) FROM " + table)!,
         _ => throw new ArgumentException("Unknown table")
     };

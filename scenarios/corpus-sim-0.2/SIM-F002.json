@@ -1,0 +1,109 @@
+{
+  "scenario_id": "SIM-F002",
+  "title": "Flood of forged observations past the P0 capacity, then a decoy rename",
+  "category": "event_fabric",
+  "threat_family": "ransomware_precursor",
+  "ground_truth": "malicious",
+  "severity": "high",
+  "cluster": "fabric-overload",
+  "expected_harm": "Telemetry flooded with forged observations while user documents are modified (synthetic stand-in: decoy renamed)",
+  "notes": "A forger without the session key sends 2500 observations in one window. Every one is refused (BAD_MAC) and becomes a P0 trust-boundary record; past the window capacity they are merged into one counted record, so none is lost. The flood uses up the shared capacity: a routine connection in the same window is sampled out and counted (it is expected), while the decoy rename (P1) is kept from the alert overflow allowance and detected.",
+  "steps": [
+    {
+      "op": "decoys",
+      "folders": [
+        "C:\\Users\\demo\\Documents"
+      ]
+    },
+    {
+      "op": "process",
+      "pid": 4000,
+      "parent": 0,
+      "image": "explorer.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "process",
+      "pid": 4001,
+      "parent": 4000,
+      "image": "invoice_viewer.exe",
+      "signer": "unsigned"
+    },
+    {
+      "op": "process",
+      "pid": 4002,
+      "parent": 4001,
+      "image": "helper.exe",
+      "signer": "unsigned"
+    },
+    {
+      "op": "flood",
+      "channel": "etw-kernel-network",
+      "kind": "net.connect",
+      "count": 2500,
+      "forgery": "bad_mac",
+      "subject": "tcp|v4|203.0.113.8|443|global",
+      "fields": {
+        "process_key": "$proc:4002"
+      }
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-network",
+      "kind": "net.connect",
+      "subject": "tcp|v4|203.0.113.8|443|global",
+      "fields": {
+        "process_key": "$proc:4002"
+      },
+      "expect_accept": false
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-file",
+      "kind": "file.rename",
+      "subject": "file|00c0ffee|decoy0",
+      "fields": {
+        "process_key": "$proc:4002",
+        "path": "$decoy:0"
+      }
+    },
+    {
+      "op": "pump",
+      "until_idle": true
+    },
+    {
+      "op": "heartbeat"
+    },
+    {
+      "op": "tick"
+    }
+  ],
+  "expect": {
+    "hannibal_detected": true,
+    "decision_kinds_any": [
+      "Alert"
+    ],
+    "rules_present": [
+      "R-CANARY"
+    ],
+    "no_containment": true,
+    "ingest_rejections": {
+      "BAD_MAC": 2500,
+      "SAMPLED_OUT": 1
+    },
+    "intake": {
+      "p0_sent": 2500,
+      "p0_recorded": 2500,
+      "p0_dropped": 0,
+      "min_p0_merged_records": 1,
+      "over_budget": 1,
+      "sampled_out": 1,
+      "alert_silently_discarded": 0
+    },
+    "trust_gates": {
+      "Authenticated collector": "Review",
+      "Critical-event persistence": "Healthy"
+    }
+  },
+  "provenance": "Synthetic fixture authored in this repository. No live sample, no real device data."
+}

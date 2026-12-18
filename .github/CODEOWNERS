@@ -1,0 +1,47 @@
+# Protected scope: the files the learning system may never change (Method Addenda item 2).
+# Generated from evaluation/registry/protected_scope.json; tests/python/test_protected_scope.py
+# checks that the two lists match. Owner decisions R5 (SPEC-001_METHOD_ADDENDA_DECISIONS_v2.md),
+# v3 (console server and CI workflows) and v5 (event contracts and priority policy),
+# all in docs/spec/source/.
+#
+# GitHub requests the code owner's review on a pull request that touches these paths.
+# It requires that review only when branch protection on main has
+# "Require review from Code Owners" turned on, which is the owner's setting.
+
+# Trust anchors and signing keys
+/src/Hannibal.Core/Crypto/SignedBundle.cs @GeoTheRxCoder
+/src/Hannibal.Core/Identity/IdentityKeys.cs @GeoTheRxCoder
+/tools/bootstrap_beta_signing.py @GeoTheRxCoder
+/tools/hannibal_sign.py @GeoTheRxCoder
+/deploy/install.ps1 @GeoTheRxCoder
+/deploy/publish.ps1 @GeoTheRxCoder
+
+# Containment Broker authorization rules: no effector, protected targets, ladder TTLs
+/src/Hannibal.Core/Ribat/SimulationBroker.cs @GeoTheRxCoder
+/src/Hannibal.Core/Ribat/ProtectedTargets.cs @GeoTheRxCoder
+/src/Hannibal.Core/Ipc/BrokerProtocol.cs @GeoTheRxCoder
+/src/Hannibal.Core/Maneuver/IsolationLadder.cs @GeoTheRxCoder
+/src/Hannibal.ContainmentBroker/Program.cs @GeoTheRxCoder
+
+# Human-approval requirements: gate sign-off and promotion approval
+/evaluation/gates.py @GeoTheRxCoder
+/evaluation/templates/ @GeoTheRxCoder
+/db/eval_001.sql @GeoTheRxCoder
+/db/eval_002.sql @GeoTheRxCoder
+/ml/shadow_gate.py @GeoTheRxCoder
+/.github/CODEOWNERS @GeoTheRxCoder
+
+# Safety contracts
+/src/Hannibal.Overwatch/SafetyContracts.cs @GeoTheRxCoder
+/src/Hannibal.Overwatch/SafeOverwatchPolicyEngine.cs @GeoTheRxCoder
+/CLAUDE.md @GeoTheRxCoder
+/console/server.py @GeoTheRxCoder
+/tests/python/test_console.py @GeoTheRxCoder
+
+# Gate definitions and thresholds
+/evaluation/registry/ @GeoTheRxCoder
+/evaluation/protected_scope.py @GeoTheRxCoder
+/.github/workflows/ @GeoTheRxCoder
+
+# Event contracts and the event priority and overload policy
+/contracts/ @GeoTheRxCoder

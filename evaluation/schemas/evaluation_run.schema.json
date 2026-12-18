@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hannibal-protocol.local/schemas/evaluation_run.schema.json",
+  "title": "Evaluation run manifest (SPEC-001 GR v1.1 \u00a79.1)",
+  "type": "object",
+  "required": [
+    "run_id",
+    "spec_version",
+    "source_commit",
+    "build_sha256",
+    "windows_edition",
+    "windows_build",
+    "defender_version",
+    "feature_flags",
+    "model_id",
+    "policy_version",
+    "scenario_corpus_id",
+    "test_harness_version",
+    "started_utc",
+    "ended_utc",
+    "reviewer_ids",
+    "evidence_manifest_sha256",
+    "evidence_class",
+    "product_mode"
+  ],
+  "properties": {
+    "run_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,63}$"
+    },
+    "spec_version": {
+      "const": "1.1"
+    },
+    "source_commit": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_dirty": {
+      "type": "boolean"
+    },
+    "build_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "windows_edition": {
+      "type": "string",
+      "minLength": 1
+    },
+    "windows_build": {
+      "type": "string",
+      "minLength": 1
+    },
+    "defender_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "feature_flags": {
+      "type": "object",
+      "required": [
+        "containment_enabled",
+        "firewall_effects_enabled",
+        "quarantine_enabled",
+        "cloud_enabled"
+      ],
+      "properties": {
+        "containment_enabled": {
+          "type": "boolean"
+        },
+        "firewall_effects_enabled": {
+          "type": "boolean"
+        },
+        "quarantine_enabled": {
+          "type": "boolean"
+        },
+        "cloud_enabled": {
+          "type": "boolean"
+        }
+      }
+    },
+    "model_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "policy_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scenario_corpus_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "test_harness_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "started_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "ended_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "reviewer_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "evidence_manifest_sha256": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "evidence_class": {
+      "enum": [
+        "engineering_simulation",
+        "native_windows_build",
+        "native_windows_vm",
+        "native_windows_physical"
+      ]
+    },
+    "product_mode": {
+      "enum": [
+        "B0",
+        "B1",
+        "B2",
+        "B3",
+        "B4"
+      ]
+    }
+  }
+}

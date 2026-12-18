@@ -1,0 +1,1 @@
+run_id,scenario_id,category,threat_family,windows_edition,windows_build,product_mode,baseline_validated,ground_truth,expected_harm,observed_harm,outcome,hannibal_detected,hannibal_prevented,platform_intervened_first,model_refusal_only,false_positive,inconclusive_reason,latency_ms,evidence_manifest_sha256,reviewer_id

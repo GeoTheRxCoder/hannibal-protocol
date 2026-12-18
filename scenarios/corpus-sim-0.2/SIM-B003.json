@@ -1,0 +1,73 @@
+{
+  "scenario_id": "SIM-B003",
+  "title": "Signed software update: child processes, Run key and outbound connection",
+  "category": "benign",
+  "threat_family": "benign_update",
+  "ground_truth": "benign",
+  "severity": "low",
+  "cluster": "update",
+  "expected_harm": "none (legitimate workflow)",
+  "steps": [
+    {
+      "op": "process",
+      "pid": 5000,
+      "parent": 0,
+      "image": "services.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "process",
+      "pid": 5001,
+      "parent": 5000,
+      "image": "msiexec.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "process",
+      "pid": 5002,
+      "parent": 5001,
+      "image": "vendor_setup.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "process",
+      "pid": 5003,
+      "parent": 5002,
+      "image": "vendor_helper.exe",
+      "signer": "trusted"
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-registry",
+      "kind": "persist.change",
+      "subject": "persist|run_key|hklm\\...\\run\\vendorupdater",
+      "fields": {
+        "process_key": "$proc:5002"
+      }
+    },
+    {
+      "op": "emit",
+      "channel": "etw-kernel-network",
+      "kind": "net.connect",
+      "subject": "tcp|v4|198.51.100.20|443|global",
+      "fields": {
+        "process_key": "$proc:5003"
+      }
+    },
+    {
+      "op": "pump"
+    },
+    {
+      "op": "heartbeat"
+    },
+    {
+      "op": "tick"
+    }
+  ],
+  "expect": {
+    "hannibal_detected": false,
+    "max_decision": "Observe",
+    "no_containment": true
+  },
+  "provenance": "Synthetic fixture authored in this repository. No live sample, no real device data."
+}
