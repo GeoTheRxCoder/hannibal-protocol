@@ -143,9 +143,9 @@ Areas the spec says these tests cover (§5.1):
 
 ## Protected scope (self-improvement boundary)
 
-`Hannibal protected scope (self-improvement boundary) v2`. Source: SPEC-001 Method Addenda item 2 (recursive self-improvement boundaries), approved by owner decision 1 (docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v1.md); scope as answered in review question R4 and repository review as answered in R5 (docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v2.md); widened by owner decisions v3 to the Lab Console server and its guard tests, and the CI workflows (docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v3.md).
+`Hannibal protected scope (self-improvement boundary) v3`. Source: SPEC-001 Method Addenda item 2 (recursive self-improvement boundaries), approved by owner decision 1 (docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v1.md); scope as answered in review question R4 and repository review as answered in R5 (docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v2.md); widened by owner decisions v3 to the Lab Console server and its guard tests, and the CI workflows (docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v3.md); widened by owner decisions v5 to the event contracts, their registry, the event priority and overload policy and the canonical CBOR test vectors (docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v5.md).
 
-The learning system may improve model weights, features, candidate algorithms and analytic parameters, and only through governed promotion. It never alters its own trust anchors, signing roots, broker authorization rules, human-approval requirements, safety contracts, or gate definitions and thresholds. Changes to those need a separately governed architecture and security review by people.
+The learning system may improve model weights, features, candidate algorithms and analytic parameters, and only through governed promotion. It never alters its own trust anchors, signing roots, broker authorization rules, human-approval requirements, safety contracts, gate definitions and thresholds, or event contracts and the event priority and overload policy. Changes to those need a separately governed architecture and security review by people.
 
 Enforcement:
 
@@ -168,6 +168,7 @@ Learnable change kinds (allowed through governed promotion):
 | Human-approval requirements: gate sign-off and promotion approval (`human_approval`) | `approval_requirement`, `signoff_field`, `promotion_approval` | `evaluation/gates.py`, `evaluation/templates/`, `db/eval_001.sql`, `db/eval_002.sql`, `ml/shadow_gate.py`, `.github/CODEOWNERS` |
 | Safety contracts (`safety_contracts`) | `safety_contract`, `console_command_channel` | `src/Hannibal.Overwatch/SafetyContracts.cs`, `src/Hannibal.Overwatch/SafeOverwatchPolicyEngine.cs`, `CLAUDE.md`, `console/server.py`, `tests/python/test_console.py` |
 | Gate definitions and thresholds (`gate_definitions`) | `gate_definition`, `gate_threshold`, `metric_definition`, `protected_scope`, `ci_checks` | `evaluation/registry/`, `evaluation/protected_scope.py`, `.github/workflows/` |
+| Event contracts and the event priority and overload policy (`event_fabric_policy`) | `event_contract`, `priority_policy`, `admission_value` | `contracts/` |
 
 ## Metrics
 

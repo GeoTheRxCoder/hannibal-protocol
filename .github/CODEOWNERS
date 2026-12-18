@@ -1,7 +1,8 @@
 # Protected scope: the files the learning system may never change (Method Addenda item 2).
 # Generated from evaluation/registry/protected_scope.json; tests/python/test_protected_scope.py
-# checks that the two lists match. Owner decisions R5 (SPEC-001_METHOD_ADDENDA_DECISIONS_v2.md)
-# and v3 (console server and CI workflows), both in docs/spec/source/.
+# checks that the two lists match. Owner decisions R5 (SPEC-001_METHOD_ADDENDA_DECISIONS_v2.md),
+# v3 (console server and CI workflows) and v5 (event contracts and priority policy),
+# all in docs/spec/source/.
 #
 # GitHub requests the code owner's review on a pull request that touches these paths.
 # It requires that review only when branch protection on main has
@@ -41,3 +42,6 @@
 /evaluation/registry/ @GeoTheRxCoder
 /evaluation/protected_scope.py @GeoTheRxCoder
 /.github/workflows/ @GeoTheRxCoder
+
+# Event contracts and the event priority and overload policy
+/contracts/ @GeoTheRxCoder

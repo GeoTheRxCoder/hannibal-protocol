@@ -1,8 +1,8 @@
 {
-  "registry": "Hannibal protected scope (self-improvement boundary) v2",
-  "version": 2,
-  "definition_source": "SPEC-001 Method Addenda item 2 (recursive self-improvement boundaries), approved by owner decision 1 (docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v1.md); scope as answered in review question R4 and repository review as answered in R5 (docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v2.md); widened by owner decisions v3 to the Lab Console server and its guard tests, and the CI workflows (docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v3.md)",
-  "rule": "The learning system may improve model weights, features, candidate algorithms and analytic parameters, and only through governed promotion. It never alters its own trust anchors, signing roots, broker authorization rules, human-approval requirements, safety contracts, or gate definitions and thresholds. Changes to those need a separately governed architecture and security review by people.",
+  "registry": "Hannibal protected scope (self-improvement boundary) v3",
+  "version": 3,
+  "definition_source": "SPEC-001 Method Addenda item 2 (recursive self-improvement boundaries), approved by owner decision 1 (docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v1.md); scope as answered in review question R4 and repository review as answered in R5 (docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v2.md); widened by owner decisions v3 to the Lab Console server and its guard tests, and the CI workflows (docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v3.md); widened by owner decisions v5 to the event contracts, their registry, the event priority and overload policy and the canonical CBOR test vectors (docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v5.md)",
+  "rule": "The learning system may improve model weights, features, candidate algorithms and analytic parameters, and only through governed promotion. It never alters its own trust anchors, signing roots, broker authorization rules, human-approval requirements, safety contracts, gate definitions and thresholds, or event contracts and the event priority and overload policy. Changes to those need a separately governed architecture and security review by people.",
   "enforcement": [
     "Every promotion candidate declares the kinds of change it makes. The shadow-promotion gate (ml/shadow_gate.py) rejects a candidate that declares nothing, declares a kind not listed here, declares a protected kind, or changes a protected path. Reason code: PROTECTED_INVARIANT.",
     ".github/CODEOWNERS names the product owner as reviewer of every protected path. GitHub enforces that only when branch protection on main has 'Require review from Code Owners' turned on, which is the owner's setting."
@@ -96,6 +96,18 @@
         "evaluation/registry/",
         "evaluation/protected_scope.py",
         ".github/workflows/"
+      ]
+    },
+    {
+      "scope_id": "event_fabric_policy",
+      "name": "Event contracts and the event priority and overload policy",
+      "protected_change_kinds": [
+        "event_contract",
+        "priority_policy",
+        "admission_value"
+      ],
+      "paths": [
+        "contracts/"
       ]
     }
   ]

@@ -39,7 +39,9 @@ specifications, decisions and results count only once they are committed here.
    signing keys, broker authorization rules, human-approval requirements, safety
    contracts, and gate definitions and thresholds; since owner decisions v3 also the
    Lab Console server (`console/server.py`) with its guard tests
-   (`tests/python/test_console.py`), and every CI workflow (`.github/workflows/`).
+   (`tests/python/test_console.py`), and every CI workflow (`.github/workflows/`);
+   since owner decisions v5 also the event contracts, their registry, the event
+   priority and overload policy and the CBOR test vectors (`contracts/`).
    Promotion candidates declare
    their change kinds, and the shadow gate fails closed with `PROTECTED_INVARIANT`.
    Do not narrow the scope, add learnable kinds or weaken that check without the

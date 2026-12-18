@@ -17,7 +17,8 @@ def _gate(**kw):
 def test_manifest_covers_the_r4_scopes_and_every_path_exists():
     m = ps.load()
     assert [s["scope_id"] for s in m["scopes"]] == [
-        "trust_anchors", "broker_authorization", "human_approval", "safety_contracts", "gate_definitions"]
+        "trust_anchors", "broker_authorization", "human_approval", "safety_contracts", "gate_definitions",
+        "event_fabric_policy"]
     assert set(m["learnable_change_kinds"]) == {"model_weights", "feature_set", "candidate_algorithm",
                                                 "analytic_parameter"}
     protected_kinds = [k for s in m["scopes"] for k in s["protected_change_kinds"]]
@@ -73,7 +74,7 @@ def test_shadow_gate_rejects_protected_changes_with_reason_code():
 
 def test_console_server_its_tests_and_ci_workflows_are_protected():
     """Owner decisions v3: console server and guard tests; the whole CI workflows folder."""
-    assert ps.load()["version"] == 2
+    assert ps.load()["version"] >= 2
     for path, scope in [("console/server.py", "safety_contracts"),
                         ("tests/python/test_console.py", "safety_contracts"),
                         (".github/workflows/ci.yml", "gate_definitions"),
@@ -86,4 +87,22 @@ def test_console_server_its_tests_and_ci_workflows_are_protected():
         r = ps.check_changes(["model_weights", kind])
         assert not r["allowed"] and [v["scope"] for v in r["violations"]] == [scope], kind
     r = _gate(changes=["model_weights"], changed_paths=[".github/workflows/ci.yml"])
+    assert r["decision"] == "reject" and any(x.startswith("PROTECTED_INVARIANT") for x in r["reasons"])
+
+
+def test_event_contracts_and_priority_policy_are_protected():
+    """Owner decisions v5: the whole contracts/ folder (contracts, registry, priority policy, test vectors)."""
+    m = ps.load()
+    assert m["version"] == 3
+    for path in ("contracts/events/priority_policy.json", "contracts/events/registry.json",
+                 "contracts/events/process.start.v1.schema.json", "contracts/test-vectors/events.json",
+                 "contracts\\events\\envelope.v1.schema.json"):
+        assert ps.scope_of_path(path) == "event_fabric_policy", path
+    assert ps.scope_of_path("contracts_notes.md") is None
+    for kind in ("event_contract", "priority_policy", "admission_value"):
+        r = ps.check_changes(["model_weights", kind])
+        assert not r["allowed"] and [v["scope"] for v in r["violations"]] == ["event_fabric_policy"], kind
+    r = _gate(changes=["model_weights"], changed_paths=["contracts/events/priority_policy.json"])
+    assert r["decision"] == "reject" and any(x.startswith("PROTECTED_INVARIANT") for x in r["reasons"])
+    r = _gate(changes=["priority_policy"])
     assert r["decision"] == "reject" and any(x.startswith("PROTECTED_INVARIANT") for x in r["reasons"])
