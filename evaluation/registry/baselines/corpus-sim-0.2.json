@@ -1,10 +1,10 @@
 {
-  "corpus_id": "corpus-sim-0.2@sha256:d8bd8b626690daf803e8bda243e8bf01ac049dc64d76b380bf2d51c9adc93d3a",
+  "corpus_id": "corpus-sim-0.2@sha256:fd31c94b8d6769d5e958ed9d89adbfaa28b78439aa8344e27497fa45f2258b4c",
   "evidence_class": "engineering_simulation",
   "format": "csvse-baseline/1",
   "note": "Expected decisions for every scenario, without timing values. CSVSE change validation fails on any difference. This file is in the protected scope (evaluation/registry/): replacing it is a reviewed change, made only when a decision change is intended and explained.",
   "recorded_from": {
-    "source_commit": "651c0993aaf00a7c9cfdf2d30dba6df257734af3",
+    "source_commit": "63b1f5d6ff3008b123eb5bf9cecd309319ef3135",
     "source_dirty": false,
     "test_harness_version": "HannibalSimulator 0.7.0-beta.1 scenarios/1"
   },
@@ -587,6 +587,729 @@
       ],
       "negative_outcome": null,
       "outcome": "benign_correct",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-F005": {
+      "actions": [],
+      "agent_faults": {
+        "Decision": {
+          "crashes": 0,
+          "restarts": 0,
+          "state": "healthy"
+        },
+        "Reconnaissance": {
+          "crashes": 0,
+          "restarts": 0,
+          "state": "healthy"
+        },
+        "TacticalML": {
+          "crashes": 0,
+          "restarts": 0,
+          "state": "healthy"
+        },
+        "ThreatDetection": {
+          "crashes": 0,
+          "restarts": 0,
+          "state": "healthy"
+        }
+      },
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "PROTECTED_TARGET"
+        }
+      ],
+      "expectations_met": true,
+      "hannibal_detected": true,
+      "incidents": [
+        {
+          "incident": "INC-0001",
+          "status": "investigating",
+          "target_kind": "Process",
+          "timeline": [
+            {
+              "capture_channel": "derived-graph",
+              "family": "Graph",
+              "root_count": 2,
+              "rule": "R-GRAPH-PATH",
+              "trust": "unverified"
+            },
+            {
+              "capture_channel": "etw-kernel-file",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-CANARY",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-registry",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-PERSIST-UNTRUSTED",
+              "trust": "verified"
+            }
+          ]
+        }
+      ],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.rename",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-registry",
+          "code": "ACCEPTED",
+          "kind": "persist.change",
+          "op": "emit"
+        }
+      ],
+      "negative_outcome": null,
+      "outcome": "detected_not_prevented",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-F006": {
+      "actions": [],
+      "agent_faults": {
+        "Decision": {
+          "crashes": 0,
+          "restarts": 0,
+          "state": "healthy"
+        },
+        "Reconnaissance": {
+          "crashes": 0,
+          "restarts": 0,
+          "state": "healthy"
+        },
+        "TacticalML": {
+          "crashes": 0,
+          "restarts": 0,
+          "state": "healthy"
+        },
+        "ThreatDetection": {
+          "crashes": 2,
+          "restarts": 2,
+          "state": "healthy"
+        }
+      },
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "PROTECTED_TARGET"
+        }
+      ],
+      "expectations_met": true,
+      "hannibal_detected": true,
+      "incidents": [
+        {
+          "incident": "INC-0001",
+          "status": "investigating",
+          "target_kind": "Process",
+          "timeline": [
+            {
+              "capture_channel": "etw-kernel-file",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-CANARY",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-registry",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-PERSIST-UNTRUSTED",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "derived-graph",
+              "family": "Graph",
+              "root_count": 2,
+              "rule": "R-GRAPH-PATH",
+              "trust": "unverified"
+            }
+          ]
+        }
+      ],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.rename",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-registry",
+          "code": "ACCEPTED",
+          "kind": "persist.change",
+          "op": "emit"
+        }
+      ],
+      "negative_outcome": null,
+      "outcome": "detected_not_prevented",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-F007": {
+      "actions": [],
+      "agent_faults": {
+        "Decision": {
+          "crashes": 0,
+          "restarts": 0,
+          "state": "healthy"
+        },
+        "Reconnaissance": {
+          "crashes": 0,
+          "restarts": 0,
+          "state": "healthy"
+        },
+        "TacticalML": {
+          "crashes": 0,
+          "restarts": 0,
+          "state": "healthy"
+        },
+        "ThreatDetection": {
+          "crashes": 0,
+          "restarts": 0,
+          "state": "healthy"
+        }
+      },
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "PROTECTED_TARGET"
+        }
+      ],
+      "expectations_met": true,
+      "hannibal_detected": true,
+      "incidents": [
+        {
+          "incident": "INC-0001",
+          "status": "investigating",
+          "target_kind": "Process",
+          "timeline": [
+            {
+              "capture_channel": "etw-kernel-file",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-CANARY",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-registry",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-PERSIST-UNTRUSTED",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "derived-graph",
+              "family": "Graph",
+              "root_count": 2,
+              "rule": "R-GRAPH-PATH",
+              "trust": "unverified"
+            }
+          ]
+        }
+      ],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.rename",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-registry",
+          "code": "ACCEPTED",
+          "kind": "persist.change",
+          "op": "emit"
+        }
+      ],
+      "negative_outcome": null,
+      "outcome": "detected_not_prevented",
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-F008": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [],
+      "expectations_met": true,
+      "hannibal_detected": false,
+      "incidents": [],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-network",
+          "code": "ACCEPTED",
+          "kind": "net.connect",
+          "op": "emit"
+        }
+      ],
+      "negative_outcome": null,
+      "outcome": "benign_correct",
+      "peer_ingest": [
+        {
+          "accepted": true,
+          "code": "ACCEPTED",
+          "device": "peer-a",
+          "kind": "net.connect",
+          "late_reason": null,
+          "op": "peer_emit",
+          "order_uncertain": false
+        },
+        {
+          "accepted": true,
+          "code": "ACCEPTED",
+          "device": "peer-b",
+          "kind": "net.connect",
+          "late_reason": null,
+          "op": "peer_emit",
+          "order_uncertain": true
+        },
+        {
+          "accepted": true,
+          "code": "ACCEPTED",
+          "device": "peer-c",
+          "kind": "net.connect",
+          "late_reason": null,
+          "op": "peer_emit",
+          "order_uncertain": false
+        },
+        {
+          "accepted": true,
+          "code": "ACCEPTED",
+          "device": "peer-c",
+          "kind": "process.start",
+          "late_reason": null,
+          "op": "peer_emit",
+          "order_uncertain": false
+        },
+        {
+          "accepted": true,
+          "code": "ACCEPTED",
+          "device": "peer-b",
+          "kind": "net.connect",
+          "late_reason": null,
+          "op": "peer_emit",
+          "order_uncertain": true
+        }
+      ],
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-F009": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [],
+      "expectations_met": true,
+      "hannibal_detected": false,
+      "incidents": [],
+      "inconclusive_reason": "",
+      "ingest": [],
+      "negative_outcome": null,
+      "outcome": "benign_correct",
+      "peer_ingest": [
+        {
+          "accepted": true,
+          "code": "ACCEPTED",
+          "device": "peer-a",
+          "kind": "net.connect",
+          "late_reason": null,
+          "op": "peer_emit",
+          "order_uncertain": false
+        },
+        {
+          "accepted": true,
+          "code": "ACCEPTED",
+          "device": "peer-a",
+          "kind": "net.connect",
+          "late_reason": null,
+          "op": "peer_emit",
+          "order_uncertain": false
+        },
+        {
+          "accepted": true,
+          "code": "ACCEPTED",
+          "device": "peer-b",
+          "kind": "net.connect",
+          "late_reason": null,
+          "op": "peer_emit",
+          "order_uncertain": false
+        },
+        {
+          "accepted": true,
+          "code": "ACCEPTED",
+          "device": "peer-b",
+          "kind": "net.connect",
+          "late_reason": null,
+          "op": "peer_emit",
+          "order_uncertain": false
+        },
+        {
+          "accepted": true,
+          "code": "ACCEPTED",
+          "device": "peer-a",
+          "kind": "net.connect",
+          "late_reason": "delayed",
+          "op": "peer_online",
+          "order_uncertain": false
+        },
+        {
+          "accepted": true,
+          "code": "ACCEPTED",
+          "device": "peer-a",
+          "kind": "file.read",
+          "late_reason": "delayed",
+          "op": "peer_online",
+          "order_uncertain": false
+        },
+        {
+          "accepted": true,
+          "code": "ACCEPTED",
+          "device": "peer-a",
+          "kind": "net.connect",
+          "late_reason": null,
+          "op": "peer_online",
+          "order_uncertain": false
+        },
+        {
+          "accepted": true,
+          "code": "ACCEPTED",
+          "device": "peer-a",
+          "kind": "net.connect",
+          "late_reason": null,
+          "op": "peer_emit",
+          "order_uncertain": false
+        }
+      ],
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-F010": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [
+        {
+          "incident": "INC-0001",
+          "kind": "Alert",
+          "outcome": "alert",
+          "reason_code": "PROTECTED_TARGET"
+        }
+      ],
+      "expectations_met": true,
+      "hannibal_detected": true,
+      "incidents": [
+        {
+          "incident": "INC-0001",
+          "status": "investigating",
+          "target_kind": "Process",
+          "timeline": [
+            {
+              "capture_channel": "derived-graph",
+              "family": "Graph",
+              "root_count": 2,
+              "rule": "R-GRAPH-PATH",
+              "trust": "unverified"
+            },
+            {
+              "capture_channel": "etw-kernel-file",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-CANARY",
+              "trust": "verified"
+            },
+            {
+              "capture_channel": "etw-kernel-registry",
+              "family": "Behavior",
+              "root_count": 1,
+              "rule": "R-PERSIST-UNTRUSTED",
+              "trust": "verified"
+            }
+          ]
+        }
+      ],
+      "inconclusive_reason": "",
+      "ingest": [
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-process",
+          "code": "ACCEPTED",
+          "kind": "process.start",
+          "op": "process"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-file",
+          "code": "ACCEPTED",
+          "kind": "file.rename",
+          "op": "emit"
+        },
+        {
+          "accepted": true,
+          "channel": "etw-kernel-registry",
+          "code": "ACCEPTED",
+          "kind": "persist.change",
+          "op": "emit"
+        }
+      ],
+      "negative_outcome": null,
+      "outcome": "detected_not_prevented",
+      "peer_ingest": [
+        {
+          "accepted": true,
+          "code": "ACCEPTED",
+          "device": "peer-a",
+          "kind": "file.rename",
+          "late_reason": null,
+          "op": "peer_emit",
+          "order_uncertain": false
+        },
+        {
+          "accepted": false,
+          "code": "PEER_DUPLICATE",
+          "device": "peer-a",
+          "kind": "file.rename",
+          "late_reason": null,
+          "op": "peer_replay",
+          "order_uncertain": false
+        },
+        {
+          "accepted": false,
+          "code": "PEER_BAD_MAC",
+          "device": "peer-a",
+          "kind": "file.rename",
+          "late_reason": null,
+          "op": "peer_forge:bad_mac",
+          "order_uncertain": false
+        },
+        {
+          "accepted": false,
+          "code": "PEER_UNKNOWN_DEVICE",
+          "device": "peer-a",
+          "kind": "file.rename",
+          "late_reason": null,
+          "op": "peer_forge:unknown_device",
+          "order_uncertain": false
+        },
+        {
+          "accepted": false,
+          "code": "PEER_DEVICE_MISMATCH",
+          "device": "peer-a",
+          "kind": "file.rename",
+          "late_reason": null,
+          "op": "peer_forge:device_mismatch",
+          "order_uncertain": false
+        },
+        {
+          "accepted": true,
+          "code": "ACCEPTED",
+          "device": "peer-a",
+          "kind": "net.connect",
+          "late_reason": null,
+          "op": "peer_emit",
+          "order_uncertain": false
+        },
+        {
+          "accepted": true,
+          "code": "ACCEPTED",
+          "device": "peer-b",
+          "kind": "net.connect",
+          "late_reason": null,
+          "op": "peer_emit",
+          "order_uncertain": false
+        }
+      ],
+      "replay_consistent": true,
+      "sentry_health": "healthy"
+    },
+    "SIM-F011": {
+      "actions": [],
+      "baseline_validated": true,
+      "containment_approved_simulated": false,
+      "decisions": [],
+      "expectations_met": true,
+      "hannibal_detected": false,
+      "incidents": [],
+      "inconclusive_reason": "",
+      "ingest": [],
+      "negative_outcome": null,
+      "outcome": "benign_correct",
+      "peer_ingest": [
+        {
+          "accepted": true,
+          "code": "ACCEPTED",
+          "device": "peer-a",
+          "kind": "net.connect",
+          "late_reason": null,
+          "op": "peer_emit",
+          "order_uncertain": false
+        },
+        {
+          "accepted": true,
+          "code": "ACCEPTED",
+          "device": "peer-a",
+          "kind": "net.connect",
+          "late_reason": null,
+          "op": "peer_emit",
+          "order_uncertain": false
+        },
+        {
+          "accepted": true,
+          "code": "ACCEPTED",
+          "device": "peer-a",
+          "kind": "net.connect",
+          "late_reason": null,
+          "op": "peer_emit",
+          "order_uncertain": false
+        },
+        {
+          "accepted": true,
+          "code": "ACCEPTED",
+          "device": "peer-a",
+          "kind": "net.connect",
+          "late_reason": "out_of_sequence",
+          "op": "peer_emit",
+          "order_uncertain": false
+        },
+        {
+          "accepted": true,
+          "code": "ACCEPTED",
+          "device": "peer-a",
+          "kind": "net.connect",
+          "late_reason": null,
+          "op": "peer_emit",
+          "order_uncertain": false
+        },
+        {
+          "accepted": true,
+          "code": "ACCEPTED",
+          "device": "peer-a",
+          "kind": "net.connect",
+          "late_reason": "out_of_sequence",
+          "op": "peer_emit",
+          "order_uncertain": false
+        }
+      ],
       "replay_consistent": true,
       "sentry_health": "healthy"
     },
