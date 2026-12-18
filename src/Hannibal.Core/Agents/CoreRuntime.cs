@@ -74,32 +74,66 @@ public sealed class CoreRuntime
 
     // ---------------------------------------------------------------- pump --
 
-    /// <summary>Processes pending journal entries. Returns how many were consumed.</summary>
+    /// <summary>
+    /// Processes pending journal entries. Returns how many were consumed.
+    ///
+    /// Degraded-security state (Method Addenda item 3): if the store refuses a write, the pipeline stops at
+    /// that entry, the failure is spooled and the state is degraded. Nothing is lost: the offset did not
+    /// advance, so the entry is processed again once <see cref="CriticalPersistence.TryRecover"/> succeeds,
+    /// and decisions, incidents and audit records are derived again from the journal. While degraded, Pump
+    /// and Tick only try to recover. Known limit: Tactical ML window counts are kept in memory and may count
+    /// an entry twice if a failure interrupts it (ML output is triage-only and has no decision weight).
+    /// </summary>
     public int Pump(int maxEvents = 500)
     {
         long now = _clock();
-        var entries = _store.ReadAfter(_store.GetOffset(Consumer), maxEvents);
-        foreach (var e in entries)
+        if (!_store.Critical.TryRecover(_store, now)) return 0;
+        int consumed = 0;
+        try
         {
-            _store.Transact(() =>
+            var entries = _store.ReadAfter(_store.GetOffset(Consumer), maxEvents);
+            foreach (var e in entries)
             {
-                Reconnaissance(e);
-                ThreatDetection(e, now);
-                TacticalMlAccumulate(e);
-                _store.SetOffset(Consumer, e.Seq, now);
-            });
-            foreach (var a in new[] { AgentId.Sentry, AgentId.Reconnaissance, AgentId.ThreatDetection, AgentId.TacticalML })
-                _agentSeq[a] = e.Seq;
+                _store.Transact(() =>
+                {
+                    Reconnaissance(e);
+                    ThreatDetection(e, now);
+                    TacticalMlAccumulate(e);
+                    _store.SetOffset(Consumer, e.Seq, now);
+                });
+                consumed++;
+                foreach (var a in new[] { AgentId.Sentry, AgentId.Reconnaissance, AgentId.ThreatDetection, AgentId.TacticalML })
+                    _agentSeq[a] = e.Seq;
+            }
+            Evaluate(_touched.ToArray(), now);
+            _touched.Clear();
         }
-        Evaluate(_touched.ToArray(), now);
-        _touched.Clear();
-        return entries.Count;
+        catch (SqliteException ex) { Degrade(now, "pump", ex); }
+        return consumed;
+    }
+
+    private void Degrade(long now, string where, SqliteException ex) =>
+        _store.Critical.Fail(now, where, ex, "core_failure", new System.Text.Json.Nodes.JsonObject
+        {
+            ["offset"] = SafeOffset(), ["note"] = "pipeline stopped; work resumes from the journal offset after recovery",
+        });
+
+    private long? SafeOffset()
+    {
+        try { return _store.GetOffset(Consumer); } catch (SqliteException) { return null; }
     }
 
     /// <summary>Periodic duties: close ML windows, re-evaluate open incidents (TTL and staleness), health.</summary>
     public void Tick()
     {
         long now = _clock();
+        if (!_store.Critical.TryRecover(_store, now)) return;
+        try { TickCore(now); }
+        catch (SqliteException ex) { Degrade(now, "tick", ex); }
+    }
+
+    private void TickCore(long now)
+    {
         TacticalMlClose(now);
         _store.Db.Execute(Sql.ExpireContainment, now, now);
         _store.Db.Execute(Sql.ReopenUncontained, now);

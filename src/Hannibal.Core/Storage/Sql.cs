@@ -74,4 +74,25 @@ public static class Sql
     public const string InsertBaseline = "INSERT OR IGNORE INTO baseline_state(device_id,baseline_started_ms) VALUES(?,?)";
     public const string GetBaseline = "SELECT baseline_started_ms FROM baseline_state WHERE device_id=?";
     public const string InsertFeatureWindow = "INSERT OR IGNORE INTO feature_windows(feature_window_id,device_id,process_key,started_ms,ended_ms,feature_schema,feature_json,coverage,model_id,anomaly_ratio) VALUES(?,?,?,?,?,?,?,?,NULL,?)";
+
+    // ---- Event fabric (db/004_event_fabric.sql) ----
+    public const string EnsureDeviceSequence = "INSERT OR IGNORE INTO device_sequences(device_id,last_seq) VALUES(?,0)";
+    public const string BumpDeviceSequence = "UPDATE device_sequences SET last_seq=last_seq+1 WHERE device_id=?";
+    public const string GetDeviceSequence = "SELECT last_seq FROM device_sequences WHERE device_id=?";
+    public const string FindProcessStart = "SELECT e.event_id,v.trace_id FROM security_events e LEFT JOIN event_envelopes v ON v.event_seq=e.event_seq WHERE e.event_type='process.start' AND e.device_id=? AND e.subject_key=? ORDER BY e.event_seq LIMIT 1";
+    public const string InsertEnvelope = "INSERT OR IGNORE INTO event_envelopes(event_seq,device_seq,producer_id,trace_id,causation_id,correlation_id,idempotency_key,schema_version,priority_class,collection_ms,envelope_sha256) VALUES(?,?,?,?,?,?,?,?,?,?,?)";
+    public const string AddCoalesced = "UPDATE event_envelopes SET coalesced_count=coalesced_count+? WHERE event_seq=?";
+    public const string InsertTrustBoundary = "INSERT INTO trust_boundary_events(record_id,device_id,device_seq,window_start_ms,recorded_ms,code,collector_id,claimed_channel,claimed_kind,claimed_device,detail,count,merged,envelope_sha256) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
+    public const string FindMergedTrustBoundary = "SELECT record_id,device_seq,count,recorded_ms FROM trust_boundary_events WHERE window_start_ms=? AND collector_id=? AND code=? AND merged=1 LIMIT 1";
+    public const string UpdateMergedTrustBoundary = "UPDATE trust_boundary_events SET count=?, envelope_sha256=? WHERE record_id=? AND merged=1";
+    public const string BumpIntakeAdmitted = "INSERT INTO intake_counters(window_start_ms,priority_class,admitted) VALUES(?,?,?) ON CONFLICT(window_start_ms,priority_class) DO UPDATE SET admitted=admitted+excluded.admitted";
+    public const string BumpIntakeCoalesced = "INSERT INTO intake_counters(window_start_ms,priority_class,coalesced) VALUES(?,?,?) ON CONFLICT(window_start_ms,priority_class) DO UPDATE SET coalesced=coalesced+excluded.coalesced";
+    public const string BumpIntakeSampled = "INSERT INTO intake_counters(window_start_ms,priority_class,sampled_out) VALUES(?,?,?) ON CONFLICT(window_start_ms,priority_class) DO UPDATE SET sampled_out=sampled_out+excluded.sampled_out";
+    public const string BumpIntakeOverBudget = "INSERT INTO intake_counters(window_start_ms,priority_class,over_budget) VALUES(?,?,?) ON CONFLICT(window_start_ms,priority_class) DO UPDATE SET over_budget=over_budget+excluded.over_budget";
+    public const string BumpIntakeRejected = "INSERT INTO intake_counters(window_start_ms,priority_class,rejected_overload) VALUES(?,?,?) ON CONFLICT(window_start_ms,priority_class) DO UPDATE SET rejected_overload=rejected_overload+excluded.rejected_overload";
+    public const string BumpIntakeMerged = "INSERT INTO intake_counters(window_start_ms,priority_class,merged_records) VALUES(?,?,?) ON CONFLICT(window_start_ms,priority_class) DO UPDATE SET merged_records=merged_records+excluded.merged_records";
+    public const string IntakeTotals = "SELECT priority_class,SUM(admitted),SUM(coalesced),SUM(sampled_out),SUM(over_budget),SUM(rejected_overload),SUM(merged_records) FROM intake_counters GROUP BY priority_class ORDER BY priority_class";
+    public const string TrustBoundaryTotals = "SELECT COUNT(*),SUM(count),SUM(merged) FROM trust_boundary_events";
+    public const string ListTrustBoundary = "SELECT record_id,device_seq,recorded_ms,code,collector_id,claimed_channel,claimed_kind,claimed_device,detail,count,merged,envelope_sha256 FROM trust_boundary_events ORDER BY record_seq LIMIT ?";
+    public const string ListEnvelopes = "SELECT e.event_seq,e.event_id,e.event_type,e.device_id,e.observed_ms,e.subject_key,e.payload_json,v.device_seq,v.producer_id,v.trace_id,v.causation_id,v.correlation_id,v.idempotency_key,v.schema_version,v.priority_class,v.collection_ms,v.coalesced_count,v.envelope_sha256 FROM security_events e JOIN event_envelopes v ON v.event_seq=e.event_seq ORDER BY e.event_seq LIMIT ?";
 }

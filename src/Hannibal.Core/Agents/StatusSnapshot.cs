@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using Hannibal.Contracts;
 using Hannibal.Core.Analysis;
 using Hannibal.Core.Ingest;
+using Hannibal.Core.Storage;
 
 namespace Hannibal.Core.Agents;
 
@@ -18,6 +19,18 @@ public sealed record GateView(string Name, string Status, string Detail);
 public sealed record RelayView(string Stage, string Status, string Detail);
 public sealed record BundleView(string Type, string BundleId, long Version, long ExpiresMs);
 
+/// <summary>Intake counts for one priority class (Method Addenda item 3). Every event that was not journaled is counted.</summary>
+public sealed record IntakeClassView(string PriorityClass, long Admitted, long Coalesced, long SampledOut, long OverBudget,
+    long RejectedOverload, long MergedRecords);
+
+/// <summary>
+/// Event intake and the degraded-security state. <c>ThresholdsProvisional</c> is true while the admission
+/// values are the provisional R17 values.
+/// </summary>
+public sealed record IntakeView(string State, string? Reason, long? DegradedSinceMs, int SpooledRecords, long SpoolWriteFailures,
+    long Recoveries, string? LastRecovery, List<string> UnverifiedSpools, long TrustBoundaryRecords, long TrustBoundaryRefusals,
+    long RoutineLostToStoreFailure, bool UnderLoad, bool ThresholdsProvisional, List<IntakeClassView> Classes);
+
 /// <summary>
 /// Read-only picture PUSHED to the desktop app as a file. The UI holds no
 /// command channel to the Core service or the broker in the beta.
@@ -27,7 +40,7 @@ public sealed record StatusSnapshot(
     int DevicesInScope, int OpenInvestigations, int AgentsHealthy, int AgentsTotal,
     List<AgentView> Agents, List<IncidentView> Incidents, List<AxisView> Axes, List<GateView> TrustGates,
     List<RelayView> Relay, List<BundleView> Bundles, int DecoysDeployed, int DecoysTripped,
-    string AuditHead, long AuditEntries, bool AuditIntact, List<string> Notices)
+    string AuditHead, long AuditEntries, bool AuditIntact, List<string> Notices, IntakeView? Intake = null)
 {
     public static readonly JsonSerializerOptions Json = new()
     {
@@ -81,6 +94,14 @@ public sealed record StatusSnapshot(
         long? broken = store.Audit.FirstBrokenLink();
         var bundles = store.ListBundles().Select(r => new BundleView((string)r[0]!, (string)r[1]!, (long)r[2]!, (long)r[4]!)).ToList();
 
+        var intake = BuildIntake(rt, store, nowMs);
+        string persistence = intake.State == "degraded" ? "High" : intake.UnverifiedSpools.Count > 0 ? "Review" : "Healthy";
+        string persistenceDetail = intake.State == "degraded"
+            ? $"Degraded: {intake.Reason}. {intake.SpooledRecords} record(s) in the spool."
+            : intake.UnverifiedSpools.Count > 0
+                ? $"{intake.UnverifiedSpools.Count} spool file(s) did not verify and were set aside; review required"
+                : "Critical-event writes are persisted";
+
         var gates = new List<GateView>
         {
             new("OS observation", collectors.Count > 0 ? "Healthy" : "Review", $"{collectors.Count} capture channel(s) registered"),
@@ -89,6 +110,7 @@ public sealed record StatusSnapshot(
             new("Trusted ingestion journal", telemetry ? "Healthy" : "Review", telemetry ? "Essential channels healthy" : "Essential channel offline or losing events"),
             new("Raw root record", broken is null ? "Healthy" : "High", broken is null ? "Hash chain intact" : $"Chain broken at entry {broken}"),
             new("Policy evaluator", rt.Intake.PolicyVerified ? "Healthy" : "Review", rt.Intake.PolicyVerified ? "Signed policy verified" : "No verified policy; actions declined"),
+            new("Critical-event persistence", persistence, persistenceDetail),
             new("Broker re-verification", "Info", "Simulation only. No system changes are made."),
         };
 
@@ -109,12 +131,35 @@ public sealed record StatusSnapshot(
             "Severity and confidence are uncalibrated ordering heuristics, not probabilities."
         };
         if (axes.Any(a => a.Status != "watched")) notices.Add($"{axes.Count(a => a.Status != "watched")} of {axes.Count} approach axes are not watched.");
+        if (intake.State == "degraded") notices.Add("Degraded security state: the store refused a write. Critical events are held in the spool until it recovers.");
 
         return new StatusSnapshot("Hannibal Protocol", version, rt.Options.Environment, rt.Options.Mode.ToString(),
             "This device only: " + dev, nowMs, 1,
             incidents.Count(i => i.Status is "open" or "investigating" or "contained"),
             agents.Count(a => a.Health == "healthy"), 7, agents, incidents, axes, gates, relay, bundles,
             canaries.Count(c => c.Status is "deployed" or "tripped"), canaries.Count(c => c.Status == "tripped"),
-            store.Audit.Head(), store.Audit.Count(), broken is null, notices);
+            store.Audit.Head(), store.Audit.Count(), broken is null, notices, intake);
+    }
+
+    private static IntakeView BuildIntake(CoreRuntime rt, HannibalStore store, long nowMs)
+    {
+        var critical = store.Critical;
+        var classes = new List<IntakeClassView>();
+        long records = 0, refusals = 0;
+        try
+        {
+            var totals = store.IntakeTotals();
+            foreach (var p in new[] { "P0", "P1", "P2", "P3" })
+            {
+                var t = totals.TryGetValue(p, out var v) ? v : new long[6];
+                classes.Add(new IntakeClassView(p, t[0], t[1], t[2], t[3], t[4], t[5]));
+            }
+            (records, refusals, _) = store.TrustBoundaryTotals();
+        }
+        catch (SqliteException) { } // the snapshot still reports the state; counts are unavailable
+        var admission = rt.Ingestor.Admission;
+        return new IntakeView(critical.Degraded ? "degraded" : "normal", critical.Reason, critical.SinceMs, critical.SpooledRecords,
+            critical.SpoolWriteFailures, critical.Recoveries, critical.LastRecovery, critical.UnverifiedSpools.ToList(), records, refusals,
+            rt.Ingestor.LostToStoreFailure, admission.UnderLoad(nowMs), admission.Settings.Provisional, classes);
     }
 }

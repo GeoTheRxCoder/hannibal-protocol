@@ -1,0 +1,47 @@
+{
+  "policy": "Hannibal Protocol event priority and overload policy",
+  "version": 1,
+  "definition_source": "SPEC-001 Method Addenda, Event Priority and Overload Policy v1.1 (classes P0-P3 and their processing rules); owner decisions R17 (docs/spec/source/SPEC-001_METHOD_ADDENDA_DECISIONS_v2.md) and v4",
+  "rule": "Priority is assigned here by event type, never by the producer or an agent. Priority does not establish trust: source, provenance, integrity and authorization are still validated.",
+  "classes": {
+    "P0": "Critical: persist immediately; never silently drop; reserved capacity",
+    "P1": "High: prompt processing; bounded retries",
+    "P2": "Alert: prioritized processing; never silently discarded; distinguishable from Routine",
+    "P3": "Routine: background processing; coalescing or sampling permitted under documented rules"
+  },
+  "event_types": {
+    "trust.boundary_violation": "P0",
+    "incident.opened": "P0",
+    "policy.decision": "P0",
+    "containment.request": "P0",
+    "audit.record": "P0",
+    "decoy.touch": "P1",
+    "file.read": "P1",
+    "file.write": "P1",
+    "file.rename": "P1",
+    "file.delete": "P1",
+    "agent.finding": "P1",
+    "persist.change": "P2",
+    "net.denied": "P2",
+    "process.start": "P3",
+    "process.stop": "P3",
+    "net.connect": "P3",
+    "file.hash": "P3",
+    "agent.heartbeat": "P3"
+  },
+  "notes": {
+    "file.*": "The file collector forwards only decoy paths, so every file read, write, rename or delete it reports is a decoy touch (P1).",
+    "internal types": "incident.opened, policy.decision, containment.request, audit.record, agent.finding and agent.heartbeat are written by Core itself, not through the intake. Their class decides which write failures enter the degraded-security state (P0)."
+  },
+  "admission": {
+    "provisional": true,
+    "definition_source": "Provisional values under owner decision R17 until the owner sets them. Chosen for the simulation only; not measured on any device.",
+    "window_ms": 1000,
+    "window_capacity": 2000,
+    "p0_reserve": 200,
+    "coalesce_from": 1000,
+    "alert_overflow": 2000,
+    "p1_retries": 3,
+    "coalesce_key": ["collector_id", "event_type", "subject_key", "process_key", "path"]
+  }
+}

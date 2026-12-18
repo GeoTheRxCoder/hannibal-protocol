@@ -39,16 +39,26 @@ public sealed class HannibalStore : IDisposable
 {
     public SqliteDb Db { get; }
     public AuditChain Audit { get; }
+    public string Path { get; }
 
-    private HannibalStore(SqliteDb db) { Db = db; Audit = new AuditChain(db); }
+    /// <summary>The degraded-security state and its spool (Method Addenda item 3: P0 persistence failure).</summary>
+    public CriticalPersistence Critical { get; }
+
+    private HannibalStore(SqliteDb db, string path)
+    {
+        Db = db; Audit = new AuditChain(db); Path = path;
+        Critical = new CriticalPersistence(path + ".p0-spool.jsonl");
+    }
+
+    public static readonly string[] Schemas =
+        ["001_initial.sql", "002_evidence_provenance.sql", "003_beta_runtime.sql", "004_event_fabric.sql"];
 
     public static HannibalStore Open(string path)
     {
         var db = SqliteDb.Open(path);
         db.Exec("PRAGMA synchronous=FULL;");
-        foreach (var name in new[] { "001_initial.sql", "002_evidence_provenance.sql", "003_beta_runtime.sql" })
-            db.Exec(ReadSchema(name));
-        return new HannibalStore(db);
+        foreach (var name in Schemas) db.Exec(ReadSchema(name));
+        return new HannibalStore(db, path);
     }
 
     public static string ReadSchema(string name)
@@ -95,6 +105,95 @@ public sealed class HannibalStore : IDisposable
     private static Dictionary<string, string> ParseFields(string json) =>
         JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? new();
 
+
+    // ---- Event fabric (slice B1: envelope, trust-boundary records, intake counters) ----------
+
+    /// <summary>The next number of the device-wide sequence. Call inside the transaction that writes the event.</summary>
+    public long NextDeviceSequence(string deviceId)
+    {
+        long next = 0;
+        Db.Transact(() =>
+        {
+            Db.Execute(Sql.EnsureDeviceSequence, deviceId);
+            Db.Execute(Sql.BumpDeviceSequence, deviceId);
+            next = (long)Db.Scalar(Sql.GetDeviceSequence, deviceId)!;
+        });
+        return next;
+    }
+
+    /// <summary>The journal entry of a process's start (event id and trace), or null if it is not in the journal.</summary>
+    public (string EventId, string? TraceId)? FindProcessStart(string deviceId, string processKey)
+    {
+        var rows = Db.Query(Sql.FindProcessStart, deviceId, processKey);
+        return rows.Count == 0 ? null : ((string)rows[0][0]!, (string?)rows[0][1]);
+    }
+
+    public void InsertEnvelope(long eventSeq, long deviceSeq, string producerId, string traceId, string? causationId,
+        string? correlationId, string idempotencyKey, int schemaVersion, string priorityClass, long collectionMs, string sha256) =>
+        Db.Execute(Sql.InsertEnvelope, eventSeq, deviceSeq, producerId, traceId, causationId, correlationId, idempotencyKey,
+            schemaVersion, priorityClass, collectionMs, sha256);
+
+    public void AddCoalesced(long eventSeq, int count) => Db.Execute(Sql.AddCoalesced, count, eventSeq);
+
+    public void InsertTrustBoundary(string recordId, string deviceId, long deviceSeq, long windowStartMs, long recordedMs,
+        string code, string collectorId, string? channel, string? kind, string? claimedDevice, string? detail,
+        long count, bool merged, string sha256) =>
+        Db.Execute(Sql.InsertTrustBoundary, recordId, deviceId, deviceSeq, windowStartMs, recordedMs, code, collectorId,
+            channel, kind, claimedDevice, detail, count, merged ? 1 : 0, sha256);
+
+    /// <summary>The open merged record of one collector and code in a window, if there is one.</summary>
+    public (string RecordId, long DeviceSeq, long Count, long RecordedMs)? FindMergedTrustBoundary(long windowStartMs, string collectorId, string code)
+    {
+        var rows = Db.Query(Sql.FindMergedTrustBoundary, windowStartMs, collectorId, code);
+        return rows.Count == 0 ? null : ((string)rows[0][0]!, (long)rows[0][1]!, (long)rows[0][2]!, (long)rows[0][3]!);
+    }
+
+    public void UpdateMergedTrustBoundary(string recordId, long count, string sha256) =>
+        Db.Execute(Sql.UpdateMergedTrustBoundary, count, sha256, recordId);
+
+    public void BumpIntakeCounter(long windowStartMs, string priorityClass, string column, long by = 1)
+    {
+        string sql = column switch
+        {
+            "admitted" => Sql.BumpIntakeAdmitted, "coalesced" => Sql.BumpIntakeCoalesced,
+            "sampled_out" => Sql.BumpIntakeSampled, "over_budget" => Sql.BumpIntakeOverBudget,
+            "rejected_overload" => Sql.BumpIntakeRejected, "merged_records" => Sql.BumpIntakeMerged,
+            _ => throw new ArgumentException("Unknown intake counter " + column)
+        };
+        Db.Execute(sql, windowStartMs, priorityClass, by);
+    }
+
+    /// <summary>Totals per priority class over every window: admitted, coalesced, sampled_out, over_budget, rejected_overload, merged_records.</summary>
+    public IReadOnlyDictionary<string, long[]> IntakeTotals()
+    {
+        var totals = new Dictionary<string, long[]>(StringComparer.Ordinal);
+        foreach (var r in Db.Query(Sql.IntakeTotals))
+            totals[(string)r[0]!] = [(long)r[1]!, (long)r[2]!, (long)r[3]!, (long)r[4]!, (long)r[5]!, (long)r[6]!];
+        return totals;
+    }
+
+    /// <summary>Trust-boundary records: rows, the refusals they stand for, and merged rows.</summary>
+    public (long Records, long Refusals, long MergedRecords) TrustBoundaryTotals()
+    {
+        var r = Db.Query(Sql.TrustBoundaryTotals)[0];
+        return ((long)r[0]!, (long?)r[1] ?? 0, (long?)r[2] ?? 0);
+    }
+
+    public IReadOnlyList<object?[]> ListTrustBoundary(int limit = 500) => Db.Query(Sql.ListTrustBoundary, limit);
+
+    /// <summary>Journal entries with their envelope columns, for evidence export (oldest first).</summary>
+    public IReadOnlyList<object?[]> ListEnvelopes(int limit = 20_000) => Db.Query(Sql.ListEnvelopes, limit);
+
+    /// <summary>
+    /// Rebuilds the envelope of a <see cref="ListEnvelopes"/> row from its stored columns, so a reader can
+    /// recompute <c>envelope_sha256</c> (the last column) and see that the row was not changed.
+    /// </summary>
+    public static Hannibal.Contracts.Events.EventEnvelope EnvelopeOf(object?[] r) =>
+        new((string)r[1]!, (string)r[2]!, (int)(long)r[13]!, (string)r[3]!, (string)r[8]!, (long)r[7]!, (string)r[9]!,
+            (string?)r[11], (string?)r[10], (string)r[12]!, (long)r[4]!, (long)r[15]!,
+            Enum.Parse<Hannibal.Contracts.Events.PriorityClass>((string)r[14]!), null,
+            JsonSerializer.Deserialize<Dictionary<string, string>>((string)r[6]!) ?? new());
+
     public long GetOffset(string consumer) => Db.Scalar(Sql.GetOffset, consumer) as long? ?? 0;
 
     public void SetOffset(string consumer, long seq, long nowMs) => Db.Execute(Sql.UpsertOffset, consumer, seq, nowMs);
@@ -132,7 +231,8 @@ public sealed class HannibalStore : IDisposable
     public long Count(string table) => table switch
     {
         "graph_nodes" or "graph_edges" or "security_events" or "incidents" or "evidence_records"
-            or "policy_decisions" or "containment_actions" or "canary_manifest" =>
+            or "policy_decisions" or "containment_actions" or "canary_manifest"
+            or "event_envelopes" or "trust_boundary_events" =>
             (long)Db.Scalar("SELECT COUNT(*) FROM " + table)!,
         _ => throw new ArgumentException("Unknown table")
     };

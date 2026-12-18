@@ -5,4 +5,12 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Canonical CBOR for event hashing and test vectors (Method Addenda item 7, owner decisions R9 and v4). -->
+    <PackageReference Include="System.Formats.Cbor" Version="10.0.16" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Event contracts (contracts/events). Each schema is pinned by SHA-256 in registry.json and checked at load. -->
+    <EmbeddedResource Include="../../contracts/events/*.json" LogicalName="Hannibal.Contracts.Events.%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hannibal-protocol.local/contracts/events/trust.boundary_violation.v1.schema.json",
+  "title": "trust.boundary_violation payload, schema version 1",
+  "description": "The trusted ingestor refused an observation at the trust boundary. Claimed values come from the refused observation and are untrusted; they are truncated to their limits. Every field is either declared here or named x-...; any other field is rejected.",
+  "type": "object",
+  "maxProperties": 32,
+  "properties": {
+    "code": {
+      "enum": [
+        "UNKNOWN_COLLECTOR",
+        "CHANNEL_MISMATCH",
+        "UNKNOWN_KIND",
+        "INVALID_SUBJECT",
+        "INVALID_FIELDS",
+        "BAD_MAC",
+        "FOREIGN_DEVICE",
+        "OBSERVED_IN_FUTURE",
+        "STALE_OBSERVATION",
+        "DUPLICATE_OR_REORDERED",
+        "CONTRACT_VIOLATION",
+        "UNKNOWN_CRITICAL_FIELD"
+      ],
+      "description": "Why the observation was refused"
+    },
+    "collector_id": {
+      "type": "string",
+      "maxLength": 128,
+      "description": "Collector ID as claimed (untrusted when the code is UNKNOWN_COLLECTOR)"
+    },
+    "claimed_channel": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "Capture channel as claimed"
+    },
+    "claimed_kind": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "Observation kind as claimed"
+    },
+    "claimed_device": {
+      "type": "string",
+      "maxLength": 128,
+      "description": "Device ID as claimed"
+    },
+    "count": {
+      "type": "string",
+      "maxLength": 10,
+      "description": "How many refusals this record stands for (more than 1 once the P0 reserve is spent)",
+      "pattern": "^[1-9][0-9]{0,9}$"
+    },
+    "detail": {
+      "type": "string",
+      "maxLength": 256,
+      "description": "Short reason, for example the contract field that failed"
+    }
+  },
+  "required": [
+    "code",
+    "collector_id",
+    "count"
+  ],
+  "patternProperties": {
+    "^x-[a-z0-9][a-z0-9_.-]{0,61}$": {
+      "type": "string",
+      "maxLength": 2048
+    }
+  },
+  "additionalProperties": false
+}

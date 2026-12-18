@@ -66,14 +66,15 @@ public sealed class Rig : IDisposable
     public readonly Dictionary<string, ObservationSigner> Collectors = new();
     public bool BrokerOnline = true;
 
-    public Rig(bool calibrationAttested = true, bool loadPolicy = true, string? dir = null, long startMs = 1_900_000_000_000L)
+    public Rig(bool calibrationAttested = true, bool loadPolicy = true, string? dir = null, long startMs = 1_900_000_000_000L,
+        Hannibal.Contracts.Events.AdmissionSettings? admission = null)
     {
         Clock = new FakeClock(startMs);
         Dir = dir ?? Path.Combine(Path.GetTempPath(), "hannibal-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Dir);
         var trust = Signer.Root();
         Store = HannibalStore.Open(Path.Combine(Dir, "core.db"));
-        Ingestor = new TrustedIngestor(Store, Device, Clock.Read);
+        Ingestor = new TrustedIngestor(Store, Device, Clock.Read, admission);
         Intake = new BundleIntake(Store, trust, Clock.Read);
         Broker = NewBroker();
         var client = new BrokerClient(SessionKey, f => BrokerOnline ? Broker.Handle(f) : null, Clock.Read);

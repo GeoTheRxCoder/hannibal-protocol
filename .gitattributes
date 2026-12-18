@@ -1,2 +1,5 @@
 # Signed test fixtures are verified byte-for-byte; never convert their line endings.
 tests/fixtures/xsig/** -text
+
+# Event contracts are pinned by SHA-256 in contracts/events/registry.json; keep their bytes exact.
+contracts/** -text

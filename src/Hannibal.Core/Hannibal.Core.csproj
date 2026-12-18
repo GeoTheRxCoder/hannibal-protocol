@@ -7,6 +7,7 @@
     <EmbeddedResource Include="../../db/001_initial.sql" LogicalName="Hannibal.Schema.001_initial.sql" />
     <EmbeddedResource Include="../../db/002_evidence_provenance.sql" LogicalName="Hannibal.Schema.002_evidence_provenance.sql" />
     <EmbeddedResource Include="../../db/003_beta_runtime.sql" LogicalName="Hannibal.Schema.003_beta_runtime.sql" />
+    <EmbeddedResource Include="../../db/004_event_fabric.sql" LogicalName="Hannibal.Schema.004_event_fabric.sql" />
     <EmbeddedResource Include="../../db/broker_001.sql" LogicalName="Hannibal.Schema.broker_001.sql" />
   </ItemGroup>
   <ItemGroup>

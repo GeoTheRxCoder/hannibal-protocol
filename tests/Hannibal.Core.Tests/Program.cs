@@ -2,6 +2,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Hannibal.Contracts;
+using Hannibal.Contracts.Events;
 using Hannibal.Core.Agents;
 using Hannibal.Core.Analysis;
 using Hannibal.Core.Crypto;
@@ -423,6 +424,243 @@ Section("Cross-language signing (Python release tool -> C# verifier)");
         catch (FormatException) { badRoot = true; }
         Expect(badRoot, "Trust root with an impossible threshold is refused");
     }
+}
+
+Section("Event contracts and canonical CBOR (Method Addenda item 7)");
+{
+    string? dir = AppContext.BaseDirectory;
+    while (dir is not null && !File.Exists(Path.Combine(dir, "Directory.Build.props"))) dir = Path.GetDirectoryName(dir);
+    string vectorsPath = Path.Combine(dir ?? ".", "contracts", "test-vectors", "events.json");
+    var reg = ContractRegistry.Default;
+    Expect(reg.Contracts.Count == 12 && ObservationKinds.All.All(reg.IsRegistered) && reg.IsRegistered("trust.boundary_violation"),
+        "Every observation kind and trust.boundary_violation has a registered contract");
+    Expect(ObservationKinds.All.All(EventPriorityPolicy.Default.Names) && EventPriorityPolicy.Default.Admission.Provisional,
+        "Every observation kind has a priority; the admission values are marked provisional (R17)");
+    Expect(EventPriorityPolicy.Default.Classify("trust.boundary_violation") == PriorityClass.P0 &&
+           EventPriorityPolicy.Default.Classify("file.rename") == PriorityClass.P1 &&
+           EventPriorityPolicy.Default.Classify("persist.change") == PriorityClass.P2 &&
+           EventPriorityPolicy.Default.Classify("net.connect") == PriorityClass.P3 &&
+           EventPriorityPolicy.Default.Classify("not.a.type") == PriorityClass.P2,
+        "Priority comes from the event-type policy; an unnamed type is Alert, never Routine");
+
+    // A registered contract version is immutable: a changed schema file fails the pinned hash.
+    bool tamperRefused = false;
+    try
+    {
+        ContractRegistry.Load(name =>
+        {
+            var b = ContractRegistry.ReadResource(name);
+            if (name == "net.connect.v1.schema.json") b = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(b).Replace("\"maxLength\": 512", "\"maxLength\": 513"));
+            return b;
+        });
+    }
+    catch (InvalidDataException) { tamperRefused = true; }
+    Expect(tamperRefused, "A registered contract edited in place is refused at load (immutable SchemaVersion)");
+    bool keywordRefused = false;
+    try { _ = new ContractSchema(System.Text.Json.JsonDocument.Parse("{\"type\":\"object\",\"if\":{}}").RootElement); }
+    catch (InvalidDataException) { keywordRefused = true; }
+    Expect(keywordRefused, "A schema keyword outside the supported subset is refused");
+
+    if (!File.Exists(vectorsPath)) Expect(false, "Shared event test vectors present (contracts/test-vectors/events.json)");
+    else
+    {
+        using var vdoc = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(vectorsPath));
+        var v = vdoc.RootElement;
+        int validOk = 0, validTotal = 0;
+        foreach (var t in v.GetProperty("valid").EnumerateArray())
+        {
+            validTotal++;
+            var e = t.GetProperty("envelope");
+            string? Str(string n) => e.GetProperty(n).ValueKind == System.Text.Json.JsonValueKind.Null ? null : e.GetProperty(n).GetString();
+            var env = new EventEnvelope(Str("event_id")!, Str("event_type")!, e.GetProperty("schema_version").GetInt32(), Str("device_id")!,
+                Str("producer_id")!, e.GetProperty("device_sequence").GetInt64(), Str("trace_id")!, Str("correlation_id"), Str("causation_id"),
+                Str("idempotency_key")!, e.GetProperty("event_time_ms").GetInt64(), e.GetProperty("collection_time_ms").GetInt64(),
+                Enum.Parse<PriorityClass>(Str("priority_class")!), null,
+                e.GetProperty("payload").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!));
+            byte[] bytes = CanonicalCbor.Encode(env);
+            var back = CanonicalCbor.DecodeEnvelope(bytes);
+            bool same = Convert.ToHexStringLower(bytes) == t.GetProperty("cbor_hex").GetString()
+                        && CanonicalCbor.EnvelopeHash(env) == t.GetProperty("sha256").GetString()
+                        && CanonicalCbor.Encode(back).AsSpan().SequenceEqual(bytes)
+                        && reg.ValidateEnvelope(env).Ok;
+            if (same) validOk++; else Console.WriteLine("  vector " + t.GetProperty("name").GetString() + " differs");
+        }
+        Expect(validTotal >= 4 && validOk == validTotal, $"C# canonical CBOR matches the independent cbor2 bytes and hashes ({validOk}/{validTotal} vectors)");
+
+        int invalidOk = 0, invalidTotal = 0;
+        foreach (var t in v.GetProperty("invalid").EnumerateArray())
+        {
+            invalidTotal++;
+            string expect = t.GetProperty("expect").GetString()!, got = "ACCEPTED";
+            try { CanonicalCbor.DecodeEnvelope(Convert.FromHexString(t.GetProperty("cbor_hex").GetString()!)); }
+            catch (CborContractException ex) { got = ex.Code; }
+            if (got == expect) invalidOk++; else Console.WriteLine($"  invalid vector {t.GetProperty("name").GetString()}: expected {expect}, got {got}");
+        }
+        Expect(invalidTotal >= 15 && invalidOk == invalidTotal, $"Strict decoder refuses every invalid encoding with its expected code ({invalidOk}/{invalidTotal})");
+
+        int contractOk = 0, contractTotal = 0;
+        foreach (var t in v.GetProperty("contracts").EnumerateArray())
+        {
+            contractTotal++;
+            var payload = t.GetProperty("payload").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!);
+            var r = reg.ValidatePayload(t.GetProperty("event_type").GetString()!, t.GetProperty("schema_version").GetInt32(), payload);
+            if (r.Code == t.GetProperty("expect").GetString()) contractOk++;
+            else Console.WriteLine($"  contract vector {t.GetProperty("name").GetString()}: expected {t.GetProperty("expect").GetString()}, got {r.Code} {r.Detail}");
+        }
+        Expect(contractTotal >= 15 && contractOk == contractTotal, $"Contract checks give the expected code for every payload vector ({contractOk}/{contractTotal})");
+    }
+
+    var c1 = reg.Schema("net.connect", 1);
+    ContractSchema Edit(string json) => new(System.Text.Json.JsonDocument.Parse(json).RootElement);
+    string baseJson = Encoding.UTF8.GetString(ContractRegistry.ReadResource("net.connect.v1.schema.json"));
+    var additive = Edit(baseJson.Replace("\"dedupe\": {", "\"x_new\": { \"type\": \"string\", \"maxLength\": 10 },\n    \"dedupe\": {"));
+    var required = Edit(baseJson.Replace("\"required\": []", "\"required\": [\"process_key\"]"));
+    var narrowed = Edit(baseJson.Replace("\"maxLength\": 512", "\"maxLength\": 100"));
+    Expect(ContractCompatibility.Compare(c1, additive).Compatible, "Adding an optional field is backward-compatible");
+    Expect(!ContractCompatibility.Compare(c1, required).Compatible && !ContractCompatibility.Compare(c1, narrowed).Compatible,
+        "A new required field or a narrowed limit needs a new version");
+    var withClass = new EventEnvelope("e", "net.connect", 1, "host-1", "p", 1, "t", null, null, "e", 1, 1, PriorityClass.P3, "C1",
+        new Dictionary<string, string>());
+    bool classRefused = false;
+    try { CanonicalCbor.Encode(withClass); } catch (CborContractException ex) { classRefused = ex.Code == "DATA_CLASSIFICATION_UNDEFINED"; }
+    Expect(classRefused && !reg.ValidateEnvelope(withClass).Ok, "No data class is written until the owner defines C0-C4 (R7)");
+}
+
+Section("Event envelope, priority and overload (Method Addenda items 3 and 7)");
+{
+    using var r = new Rig();
+    TripDecoy(r);
+    var rows = r.Store.ListEnvelopes();
+    long journaled = r.Store.ReadAfter(0, 10_000).Count;
+    Expect(rows.Count == journaled && rows.All(x => CanonicalCbor.EnvelopeHash(HannibalStore.EnvelopeOf(x)) == (string)x[17]!),
+        "Every journal entry has an envelope whose SHA-256 recomputes from its stored fields");
+    Expect(rows.Select(x => (long)x[7]!).SequenceEqual(Enumerable.Range(1, rows.Count).Select(i => (long)i)),
+        "Device sequence rises by one per journaled event");
+    var env = rows.Select(HannibalStore.EnvelopeOf).ToList();
+    var start = env.Where(e => e.EventType == ObservationKinds.ProcessStart).ToDictionary(e => e.Payload["image_name"]);
+    var rename = env.Single(e => e.EventType == ObservationKinds.FileRename);
+    Expect(start["helper.exe"].CausationId == start["invoice_viewer.exe"].EventId && rename.CausationId == start["helper.exe"].EventId
+           && start["explorer.exe"].CausationId is null,
+        "Causation points to the parent's start, or the acting process's start");
+    Expect(env.Select(e => e.TraceId).Distinct().Count() == 1 && start["explorer.exe"].TraceId == "trace-" + start["explorer.exe"].EventId,
+        "A process tree shares one trace");
+    Expect(env.All(e => e.CorrelationId is not null && e.IdempotencyKey == e.EventId && e.DataClassification is null && e.ProducerId.StartsWith("col-")),
+        "Correlation is the raw root, the idempotency key is the event ID, and no data class is set (R7)");
+    Expect(start["helper.exe"].PriorityClass == PriorityClass.P3 && rename.PriorityClass == PriorityClass.P1,
+        "Priority comes from the event-type policy (process start P3, file rename P1)");
+
+    // Contracts are checked after authentication and before the journal.
+    var net = CaptureChannels.EtwKernelNetwork;
+    var producerPriority = r.Emit(net, ObservationKinds.NetConnect, Endpoint, new() { ["process_key"] = Rig.Proc(4002), ["priority"] = "P0" });
+    var missing = r.Emit(CaptureChannels.EtwKernelProcess, ObservationKinds.ProcessStart, Rig.Proc(5000), new() { ["image_name"] = "x.exe" });
+    var tooLong = r.Emit(net, ObservationKinds.NetConnect, Endpoint, new() { ["process_key"] = new string('a', 600) });
+    var extension = r.Emit(net, ObservationKinds.NetConnect, Endpoint, new() { ["process_key"] = Rig.Proc(4002), ["x-vendor.note"] = "kept" });
+    Expect(producerPriority.Code == "UNKNOWN_CRITICAL_FIELD" && !producerPriority.Accepted, "A producer cannot set its own priority");
+    Expect(missing.Code == "CONTRACT_VIOLATION" && tooLong.Code == "CONTRACT_VIOLATION", "A missing required field or an over-long field breaks the contract");
+    Expect(extension.Accepted, "An x- extension field is accepted and may be ignored");
+    Expect(r.Store.ReadAfter(0, 10_000).Count == journaled + 1, "Refused events never reach the journal, so no agent sees them");
+    Expect(r.Store.ListCollectors().All(c => (long)c[4]! == 0), "A refused event is not counted as a lost event");
+    var forged = r.Collectors[net].Make(ObservationKinds.NetConnect, Endpoint, r.Clock.Now) with { MacHex = new string('0', 64) };
+    r.Ingestor.Ingest(forged);
+    r.Ingestor.Ingest(forged with { CollectorId = new string('g', 300) });
+    var tb = r.Store.ListTrustBoundary();
+    var codes = tb.Select(x => (string)x[3]!).ToList();
+    Expect(codes.SequenceEqual(["UNKNOWN_CRITICAL_FIELD", "CONTRACT_VIOLATION", "CONTRACT_VIOLATION", "BAD_MAC", "UNKNOWN_COLLECTOR"]),
+        "Every refusal becomes a P0 trust-boundary record, in order");
+    Expect(tb.All(x => CanonicalCbor.EnvelopeHash(CriticalPersistence.TrustBoundaryEnvelope((string)x[0]!, Rig.Device, (long)x[1]!,
+               (long)x[2]!, (string)x[3]!, (string)x[4]!, (string?)x[5], (string?)x[6], (string?)x[7], (string?)x[8], (long)x[9]!)) == (string)x[11]!)
+           && ((string)tb[^1][4]!).Length == 128,
+        "Trust-boundary records carry a verifiable envelope, and claimed values are truncated");
+    var tbEnv = CriticalPersistence.TrustBoundaryEnvelope("tbv-x", Rig.Device, 1, 1, "BAD_MAC", "col", "c", "k", "d", "why", 1);
+    Expect(ContractRegistry.Default.ValidateEnvelope(tbEnv).Ok, "Trust-boundary records meet their own contract");
+    Expect(StatusSnapshot.Build(r.Runtime, r.Clock.Now).TrustGates.Single(g => g.Name == "Critical-event persistence").Status == "Healthy",
+        "Critical-event persistence is a trust gate in the snapshot");
+}
+{
+    // Small provisional-style values so the load rules can be seen with a few dozen events.
+    var small = new AdmissionSettings(WindowMs: 1000, WindowCapacity: 20, P0Reserve: 5, CoalesceFrom: 8, AlertOverflow: 3, P1Retries: 3, Provisional: true);
+    using var r = new Rig(admission: small);
+    var net = CaptureChannels.EtwKernelNetwork;
+    var results = new List<IngestResult>();
+    for (int i = 0; i < 10; i++) results.Add(r.Emit(net, ObservationKinds.NetConnect, Endpoint, new() { ["process_key"] = Rig.Proc(4002) }));
+    for (int i = 0; i < 10; i++) results.Add(r.Emit(net, ObservationKinds.NetConnect, $"tcp|v4|198.51.100.{i}|443|global", new() { ["process_key"] = Rig.Proc(4002) }));
+    for (int i = 0; i < 5; i++) results.Add(r.Emit(CaptureChannels.EtwKernelFile, ObservationKinds.FileRename, $"file|00c0ffee|d{i}", new() { ["process_key"] = Rig.Proc(4002), ["path"] = $@"C:\Users\demo\Documents\d{i}.docx" }));
+    var forged = r.Collectors[net].Make(ObservationKinds.NetConnect, Endpoint, r.Clock.Now) with { MacHex = new string('0', 64) };
+    for (int i = 0; i < 10; i++) results.Add(r.Ingestor.Ingest(forged));
+    var by = results.GroupBy(x => x.Code).ToDictionary(g => g.Key, g => g.Count());
+    var t = r.Store.IntakeTotals();
+    Expect(by["COALESCED"] == 2 && results.Where(x => x.Code == "COALESCED").All(x => x.EventSeq == results[0].EventSeq)
+           && (long)r.Store.ListEnvelopes()[0][16]! == 2,
+        "Under load, a repeated routine event is merged into the first one and the count is kept on it");
+    Expect(by["SAMPLED_OUT"] == 3 && t["P3"][0] == 15 && t["P3"][1] == 2 && t["P3"][2] == 3,
+        "Past the shared capacity, routine events are sampled out and counted");
+    Expect(t["P1"][3] == 3 && t["P1"][4] == 2 && by["OVERLOAD_REJECTED"] == 2 && results.Skip(20).Take(3).All(x => x.Accepted),
+        "Alert-class events use the overflow allowance, then are refused explicitly and counted");
+    var (records, refusals, merged) = r.Store.TrustBoundaryTotals();
+    Expect(refusals == 10 && records == 6 && merged == 1 && t["P0"][0] == 5 && t["P0"][5] == 5,
+        "P0 records past the capacity are merged into a counted record: none is dropped");
+    long journaled = r.Store.ReadAfter(0, 10_000).Count;
+    Expect(results.Count == journaled + by["COALESCED"] + by["SAMPLED_OUT"] + by["OVERLOAD_REJECTED"] + refusals,
+        "Every event is accounted for: journaled, merged, sampled, refused for overload, or a trust-boundary record");
+    var intake = StatusSnapshot.Build(r.Runtime, r.Clock.Now).Intake!;
+    Expect(intake.UnderLoad && intake.ThresholdsProvisional && intake.Classes.Single(c => c.PriorityClass == "P3").SampledOut == 3,
+        "The snapshot shows the load state, the intake counts and that the values are provisional");
+    r.Clock.Now += 1000;
+    Expect(r.Emit(net, ObservationKinds.NetConnect, "tcp|v4|198.51.100.200|443|global", new() { ["process_key"] = Rig.Proc(4002) }).Accepted,
+        "Capacity is counted per window and starts again in the next one");
+}
+{
+    using var r = new Rig();
+    r.StartProcess(4000, 0, "explorer.exe", "trusted");
+    r.Runtime.Pump();
+    string decoy = DecoyOf(r);
+    long before = r.Store.ReadAfter(0, 10_000).Count;
+    r.Store.Db.Execute("PRAGMA query_only=ON"); // fault injection: the store refuses every write
+    var touch = r.Emit(CaptureChannels.EtwKernelFile, ObservationKinds.FileRename, "file|00c0ffee|decoy0",
+        new() { ["process_key"] = Rig.Proc(4000), ["path"] = decoy });
+    var routine = r.Emit(CaptureChannels.EtwKernelNetwork, ObservationKinds.NetConnect, Endpoint, new() { ["process_key"] = Rig.Proc(4000) });
+    r.Ingestor.Ingest(r.Collectors[CaptureChannels.EtwKernelNetwork].Make(ObservationKinds.NetConnect, Endpoint, r.Clock.Now) with { MacHex = new string('0', 64) });
+    bool pumpQuiet = r.Runtime.Pump() == 0;
+    r.Runtime.Tick();
+    var snap = StatusSnapshot.Build(r.Runtime, r.Clock.Now);
+    Expect(touch.Code == "SPOOLED" && r.Store.Critical.Degraded && snap.Intake!.State == "degraded"
+           && snap.TrustGates.Single(g => g.Name == "Critical-event persistence").Status == "High",
+        "A failed P1 write enters a visible degraded-security state and the event goes to the spool");
+    Expect(routine.Code == "STORE_UNAVAILABLE" && r.Ingestor.LostToStoreFailure == 1, "A routine event the store refuses is counted, not silently lost");
+    Expect(pumpQuiet && r.Store.Critical.VerifySpool().Ok && r.Store.Critical.SpooledRecords >= 3,
+        "While degraded the pipeline waits, and the spool's hash chain verifies");
+    r.Store.Db.Execute("PRAGMA query_only=OFF");
+    int consumed = r.Runtime.Pump();
+    var after = r.Store.ReadAfter(0, 10_000);
+    snap = StatusSnapshot.Build(r.Runtime, r.Clock.Now);
+    Expect(!r.Store.Critical.Degraded && consumed >= 1 && after.Count == before + 1 && after[^1].Kind == ObservationKinds.FileRename
+           && r.Store.ListEnvelopes().Count == after.Count && r.Store.ListTrustBoundary().Count == 1,
+        "Recovery replays the spool into the store and the pipeline processes the held event");
+    Expect(snap.Incidents.Count == 1 && snap.TrustGates.Single(g => g.Name == "Critical-event persistence").Status == "Healthy"
+           && r.Store.Audit.FirstBrokenLink() is null && !File.Exists(r.Store.Critical.SpoolPath),
+        "After recovery the decoy incident opens, the gate is healthy and the audit chain is intact");
+    var kinds = r.Store.Db.Query("SELECT kind FROM audit_chain").Select(x => (string)x[0]!).ToList();
+    Expect(kinds.Contains("P0_SPOOL_RECOVERED") && kinds.Contains("CORE_PERSISTENCE_FAILURE"),
+        "The recovery and the lost routine event are both in the audit chain");
+
+    r.Store.Db.Execute("PRAGMA query_only=ON");
+    r.Emit(CaptureChannels.EtwKernelFile, ObservationKinds.FileDelete, "file|00c0ffee|x1", new() { ["process_key"] = Rig.Proc(4000), ["path"] = decoy });
+    var lines = File.ReadAllLines(r.Store.Critical.SpoolPath);
+    int at = Array.FindIndex(lines, l => l.Contains("file.delete"));
+    lines[at] = lines[at].Replace("file.delete", "file.write");
+    File.WriteAllLines(r.Store.Critical.SpoolPath, lines);
+    r.Store.Db.Execute("PRAGMA query_only=OFF");
+    long journal = r.Store.ReadAfter(0, 10_000).Count;
+    r.Runtime.Pump();
+    snap = StatusSnapshot.Build(r.Runtime, r.Clock.Now);
+    Expect(r.Store.ReadAfter(0, 10_000).Count == journal && r.Store.Critical.UnverifiedSpools.Count == 1
+           && snap.TrustGates.Single(g => g.Name == "Critical-event persistence").Status == "Review"
+           && r.Store.Db.Query("SELECT 1 FROM audit_chain WHERE kind='P0_SPOOL_UNVERIFIED'").Count == 1,
+        "A spool that does not verify is never replayed: it is set aside and review is required");
+    var reopened = new CriticalPersistence(r.Store.Critical.SpoolPath + ".probe");
+    File.WriteAllText(r.Store.Critical.SpoolPath + ".probe", "");
+    Expect(!reopened.Degraded && new CriticalPersistence(r.Store.Critical.SpoolPath + ".probe").Degraded,
+        "A spool left from an earlier run means degraded from the start");
 }
 
 Section("End-to-end decision safety (seven agents, simulation)");
